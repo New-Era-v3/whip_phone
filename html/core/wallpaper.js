@@ -11,6 +11,11 @@ export const LAYER_W = 2048, LAYER_H = Math.round(LAYER_W / ASPECT);
 // (the same shape, kept faint: they drift as the phone opens). The folded phone shows the layer's right half, so every
 // one has colour there. Kept deep enough for the white clock and icons over them.
 export const PALETTES = {
+  // NERP: the New Era wallpaper (the phone's default here): night ink lit by the server's gold
+  newera: { label: 'New Era',
+    base: [170, [[0, '#07080b'], [0.55, '#14161a'], [1, '#2e2208']]],
+    glows: [[0.78, 0.84, 0.4, '#d4a017', 0.7], [0.2, 0.3, 0.32, '#8a6212', 0.5], [0.62, 0.16, 0.24, '#f5c542', 0.28]],
+    float: [[0.7, 0.62, 0.16, '#fff3b0', 0.14]] },
   dusk: { label: 'Dusk',
     base: [165, [[0, '#1b1446'], [0.55, '#5b2a86'], [1, '#c2416b']]],
     glows: [[0.78, 0.86, 0.42, '#ff8a4c', 0.85], [0.22, 0.58, 0.34, '#ff5fa2', 0.55], [0.62, 0.18, 0.3, '#6c4cff', 0.45]],
@@ -62,7 +67,7 @@ export const PALETTES = {
 };
 
 /** What a phone shows when it has none. */
-export const DEFAULT_WALLPAPER = 'dusk';
+export const DEFAULT_WALLPAPER = 'newera';   // NERP: was 'dusk'
 
 /** The wallpapers before the gradients, saved on SIMs and phones: each shows the gradient closest to it. */
 const ALIASES = {

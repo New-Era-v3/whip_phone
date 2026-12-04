@@ -167,10 +167,33 @@ function Numbers.activate(n, charId)
     return rows[n]
 end
 
---- The lore character a number belongs to (its key), or nil.
+-- SERVICE NUMBERS (NERP local change, not upstream): a number no character owns that is not a lore character either,
+-- such as the one every payphone calls from (calls.lua, PayphoneDial). Kept in the lore column under a 'service:' key
+-- (one key, one number) so no table changes. Like a lore number it rings out unanswered and its texts are kept; unlike
+-- one it is not a character, so it can be blocked and shows no lore picture.
+local SERVICE = 'service:'
+
+--- The lore character a number belongs to (its key), or nil. A service number is not one.
 function Numbers.loreOf(n)
     local r = rows[n]
-    return r and r.loreKey or nil
+    local key = r and r.loreKey
+    if not key or key:sub(1, #SERVICE) == SERVICE then return nil end
+    return key
+end
+
+--- True when the number is a service line (`service:...` in the lore column), not a character.
+--- Dial still rings it out (calls.lua). Block, picture, and card code must use this or loreOf, never raw loreKey.
+function Numbers.isService(n)
+    local r = rows[n]
+    local key = r and r.loreKey
+    return type(key) == 'string' and key:sub(1, #SERVICE) == SERVICE or false
+end
+
+--- A service number, made the first time it is asked for. nil when the database refused.
+---@param name string
+---@return string|nil
+function Numbers.forService(name)
+    return Numbers.forLore(SERVICE .. name)
 end
 
 --- A lore character's number, made the first time it is asked for (no character owns it). nil when the

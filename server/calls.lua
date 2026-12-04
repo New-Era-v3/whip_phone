@@ -34,6 +34,14 @@ local function push(src, event, data)
     if src then TriggerClientEvent('whip_phone:client:push', src, 'phone', event, data) end
 end
 
+--- Tell one side of `call` what happened. A call's caller may be on an ENDPOINT instead of their phone
+--- (`call.callerEndpoint`, e.g. a payphone: server/payphones.lua, through Calls.dial): { notify = function(event, data) }.
+--- Such a caller holds no SIM; the number they call from is the endpoint's for as long as the call lasts.
+local function tell(call, src, event, data)
+    local endpoint = src ~= nil and src == call.caller and call.callerEndpoint
+    if endpoint then endpoint.notify(event, data) else push(src, event, data) end
+end
+
 -- ---------------------------------------------------------------- the voice system (the sound)
 
 local function voiceDownText() return Config.VoiceDownText or 'Voice connection failed, is the voice resource started?' end
@@ -108,19 +116,20 @@ local function hangUp(source, reason)
     local far = other(call, source)
     if call.state == 'ringing' then
         record(call.row, 'missed', false, true)
-        push(far, 'state', { callId = call.id, state = 'missed', reason = reason })
+        tell(call, far, 'state', { callId = call.id, state = 'missed', reason = reason })
     else
         record(call.row, 'answered', false, true)
-        push(far, 'state', { callId = call.id, state = 'ended', reason = reason })
+        tell(call, far, 'state', { callId = call.id, state = 'ended', reason = reason })
     end
-    push(source, 'state', { callId = call.id, state = 'ended', reason = reason })
+    tell(call, source, 'state', { callId = call.id, state = 'ended', reason = reason })
     finish(call)
 end
 
 --- Both sides still hold the numbers the call is between (the phone in hand, that SIM in it), or not. A lore
 --- character's call has only the callee to ask.
 local function stillTheirs(call)
-    if call.caller and Sim.numberOf(call.caller) ~= call.callerNumber then return false, call.caller end
+    -- A caller on an endpoint (a payphone) holds no SIM: the endpoint's number is theirs while the call lasts.
+    if call.caller and not call.callerEndpoint and Sim.numberOf(call.caller) ~= call.callerNumber then return false, call.caller end
     if call.callee and Sim.numberOf(call.callee) ~= call.calleeNumber then return false, call.callee end
     return true
 end
@@ -183,7 +192,7 @@ function Calls.blocked(by, number)
             if inCall[callee] == call.id then inCall[callee] = nil end
             call.callee, call.blocked = nil, true
             recordBlocked(call.row)   -- (not written yet: the dial marks it when it is)
-            push(callee, 'state', { callId = call.id, state = 'declined' })
+            tell(call, callee, 'state', { callId = call.id, state = 'declined' })
         end
     end
 end
@@ -208,9 +217,9 @@ end)
 --- A call to a LORE CHARACTER's number (server/lore.lua): it rings like any call and nobody ever picks up. After
 --- the usual ring the caller hears "No answer", and it is a missed call on the lore number's side. No sound is
 --- opened, so it needs no voice system. Answers the dial's reply.
-local function ringLore(source, me, to)
+local function ringLore(source, me, to, endpoint)
     nextId = nextId + 1
-    local call = { id = nextId, caller = source, callerNumber = me, calleeNumber = to, state = 'ringing' }
+    local call = { id = nextId, caller = source, callerNumber = me, calleeNumber = to, state = 'ringing', callerEndpoint = endpoint }
     calls[call.id], inCall[source] = call, call.id
     ---@type boolean, integer|string|nil
     local okRow, row = pcall(MySQL.insert.await, 'INSERT INTO phone_calls (callerNumber, calleeNumber) VALUES (?, ?)', { me, to })
@@ -220,11 +229,11 @@ local function ringLore(source, me, to)
         return false, 'That call has ended'
     end
     call.row = row
-    push(source, 'state', { callId = call.id, state = 'ringing' })
+    tell(call, source, 'state', { callId = call.id, state = 'ringing' })
     SetTimeout((Config.RingSeconds or 30) * 1000, function()
         if calls[call.id] ~= call or call.state ~= 'ringing' then return end
         record(call.row, 'missed', false, true)
-        push(call.caller, 'state', { callId = call.id, state = 'unavailable', reason = 'No answer' })
+        tell(call, call.caller, 'state', { callId = call.id, state = 'unavailable', reason = 'No answer' })
         finish(call)
     end)
     return { callId = call.id, state = 'dialing' }
@@ -270,7 +279,7 @@ local function openLoreLine(call)
         if calls[call.id] ~= call or how ~= 'done' then return end
         call.botKey = nil
         record(call.row, 'answered', false, true)
-        push(call.callee, 'state', { callId = call.id, state = 'ended', reason = 'Call ended' })
+        tell(call, call.callee, 'state', { callId = call.id, state = 'ended', reason = 'Call ended' })
         finish(call, 'answered')
     end)
     if not played then return false, dwhy end
@@ -294,12 +303,12 @@ function Calls.fromLore(loreNumber, src, toNumber, botKey, onOutcome)
         return call.id   -- (ended while the row was written: its outcome is told)
     end
     call.row = row
-    push(src, 'incoming', { callId = call.id, number = loreNumber, sounds = PhoneDB.sounds(toNumber) })
-    push(src, 'state', { callId = call.id, state = 'ringing' })
+    tell(call, src, 'incoming', { callId = call.id, number = loreNumber, sounds = PhoneDB.sounds(toNumber) })
+    tell(call, src, 'state', { callId = call.id, state = 'ringing' })
     SetTimeout((Config.RingSeconds or 30) * 1000, function()
         if calls[call.id] ~= call or call.state ~= 'ringing' then return end
         record(call.row, 'missed', false, true)
-        push(call.callee, 'state', { callId = call.id, state = 'missed' })
+        tell(call, call.callee, 'state', { callId = call.id, state = 'missed' })
         finish(call, 'missed')
     end)
     return call.id
@@ -311,12 +320,96 @@ function Calls.cancel(id)
     if not call or not call.lore then return end
     if call.state == 'ringing' then
         record(call.row, 'missed', false, true)
-        push(call.callee, 'state', { callId = call.id, state = 'missed' })
+        tell(call, call.callee, 'state', { callId = call.id, state = 'missed' })
     else
         record(call.row, 'answered', false, true)
-        push(call.callee, 'state', { callId = call.id, state = 'ended', reason = 'Call ended' })
+        tell(call, call.callee, 'state', { callId = call.id, state = 'ended', reason = 'Call ended' })
     end
     finish(call, 'cancelled')
+end
+
+--- Ring `number` from `me` for the player `source`: the phone's dial, and a payphone's (`endpoint`: how the caller is
+--- reached instead of their phone, see tell). Answers { callId, state = 'dialing' }, or false and why.
+function Calls.dial(source, me, number, endpoint)
+    local to = Numbers.clean(number)
+    if not to then return false, 'A phone number is 10 digits' end
+    if to == me then return false, 'You cannot call yourself' end
+    local row = Numbers.get(to)
+    if not row or row.locked then return false, 'Number not in service' end
+    if inCall[source] then return false, 'You are already in a call' end
+    -- Lore characters and service lines (service:payphone and the like) both ring out with nobody to answer.
+    -- A service line is not a character: loreOf is nil for it, so the branch has to name both.
+    if Numbers.loreOf(to) or Numbers.isService(to) then return ringLore(source, me, to, endpoint) end
+    if not Whip.voiceSystem() then return false, voiceDownText() end
+
+    local callee = Sim.holderOf(to)
+    -- THE CALLED SIM BLOCKED THIS NUMBER (server/blocks.lua): every answer below is what it would be unblocked —
+    -- unavailable, busy, or ringing until "No answer" — so nothing tells the caller. Only nobody is rung, and every
+    -- row it leaves is marked, out of the callee's Recents.
+    local blocked = Blocks.has(to, me)
+    -- Down is unavailable: their phone is put away and they can neither answer nor decline, so it rang out its
+    -- whole ring for nothing (audit 20, PHN-4: a death hangs up and puts the phone away)
+    local calleeSheet = callee and exports.whip_core:GetPlayer(callee)
+    if not callee or (calleeSheet and calleeSheet.isDead) then
+        recordMissed(me, to, 'unavailable', blocked)
+        return false, 'The number you called is unavailable'
+    end
+    if inCall[callee] then
+        recordMissed(me, to, 'missed', blocked)
+        return false, 'Busy'
+    end
+
+    nextId = nextId + 1
+    -- Blocked: a call with nobody at the other end (as Calls.blocked leaves one that was ringing). It rings the caller
+    -- out on the timer below; the callee's line stays free.
+    local call = { id = nextId, caller = source, callerNumber = me, callee = (not blocked) and callee or nil, calleeNumber = to,
+                   state = 'ringing', blocked = blocked or nil, callerEndpoint = endpoint }
+    calls[call.id], inCall[source] = call, call.id
+    if call.callee then inCall[call.callee] = call.id end
+
+    -- THE HISTORY ROW CANNOT STRAND THE CALL (audit 9, DAT-1). The state above is taken before the await, so two
+    -- dials cannot both find the callee free. A database error used to throw out of here with that state left in
+    -- place: both players "in a call" until they logged off, every dial to either one "Busy". Caught now: the call
+    -- goes on without its Recents row.
+    ---@type boolean, integer|string|nil
+    local okRow, historyRow = pcall(MySQL.insert.await, 'INSERT INTO phone_calls (callerNumber, calleeNumber, blocked) VALUES (?, ?, ?)',
+        { me, to, blocked and 1 or 0 })
+    if not okRow then
+        print(('^3[whip_phone] a call\'s history row could not be written (%s): the call goes on without it^7'):format(tostring(historyRow)))
+        historyRow = nil
+    end
+    -- Ended while the row was written (one of them hung up, or left): nothing to ring, and the row says so.
+    if calls[call.id] ~= call then
+        record(historyRow, 'missed', false, true)
+        return false, 'That call has ended'
+    end
+    call.row = historyRow
+    -- Blocked while the row was written (Calls.blocked let go of the callee before it had a row to mark).
+    if call.blocked and not blocked then recordBlocked(call.row) end
+
+    -- With the called SIM's sounds (its ringtone, its volume), for a page that has not had its session yet.
+    if call.callee then
+        tell(call, call.callee, 'incoming', { callId = call.id, number = me, sounds = PhoneDB.sounds(to) })
+        tell(call, call.callee, 'state', { callId = call.id, state = 'ringing' })
+    end
+    tell(call, source, 'state', { callId = call.id, state = 'ringing' })
+
+    SetTimeout((Config.RingSeconds or 30) * 1000, function()
+        if calls[call.id] ~= call or call.state ~= 'ringing' then return end
+        record(call.row, 'missed', false, true)
+        tell(call, call.caller, 'state', { callId = call.id, state = 'unavailable', reason = 'No answer' })
+        tell(call, call.callee, 'state', { callId = call.id, state = 'missed' })
+        finish(call)
+    end)
+    return { callId = call.id, state = 'dialing' }
+end
+
+--- Hang up the call `src` makes on an endpoint (see tell), ringing or answered. True when there was one.
+function Calls.hangUpEndpoint(src, reason)
+    local call = calls[inCall[src] or -1]
+    if not call or call.caller ~= src or not call.callerEndpoint then return false end
+    hangUp(src, reason)
+    return true
 end
 
 Whip.register(function()
@@ -372,75 +465,7 @@ Whip.register(function()
     cb('whip_phone:phone:dial', WRITE, function(source, player, args)
         local me, why = Sim.numberOf(source, player)
         if not me then return false, why end
-        local to = Numbers.clean(args.number)
-        if not to then return false, 'A phone number is 10 digits' end
-        if to == me then return false, 'You cannot call yourself' end
-        local row = Numbers.get(to)
-        if not row or row.locked then return false, 'Number not in service' end
-        if inCall[source] then return false, 'You are already in a call' end
-        if row.loreKey then return ringLore(source, me, to) end
-        if not Whip.voiceSystem() then return false, voiceDownText() end
-
-        local callee = Sim.holderOf(to)
-        -- THE CALLED SIM BLOCKED THIS NUMBER (server/blocks.lua): every answer below is what it would be unblocked —
-        -- unavailable, busy, or ringing until "No answer" — so nothing tells the caller. Only nobody is rung, and every
-        -- row it leaves is marked, out of the callee's Recents.
-        local blocked = Blocks.has(to, me)
-        -- Down is unavailable: their phone is put away and they can neither answer nor decline, so it rang out its
-        -- whole ring for nothing (audit 20, PHN-4: a death hangs up and puts the phone away)
-        local calleeSheet = callee and exports.whip_core:GetPlayer(callee)
-        if not callee or (calleeSheet and calleeSheet.isDead) then
-            recordMissed(me, to, 'unavailable', blocked)
-            return false, 'The number you called is unavailable'
-        end
-        if inCall[callee] then
-            recordMissed(me, to, 'missed', blocked)
-            return false, 'Busy'
-        end
-
-        nextId = nextId + 1
-        -- Blocked: a call with nobody at the other end (as Calls.blocked leaves one that was ringing). It rings the caller
-        -- out on the timer below; the callee's line stays free.
-        local call = { id = nextId, caller = source, callerNumber = me, callee = (not blocked) and callee or nil, calleeNumber = to,
-                       state = 'ringing', blocked = blocked or nil }
-        calls[call.id], inCall[source] = call, call.id
-        if call.callee then inCall[call.callee] = call.id end
-
-        -- THE HISTORY ROW CANNOT STRAND THE CALL (audit 9, DAT-1). The state above is taken before the await, so two
-        -- dials cannot both find the callee free. A database error used to throw out of here with that state left in
-        -- place: both players "in a call" until they logged off, every dial to either one "Busy". Caught now: the call
-        -- goes on without its Recents row.
-        ---@type boolean, integer|string|nil
-        local okRow, historyRow = pcall(MySQL.insert.await, 'INSERT INTO phone_calls (callerNumber, calleeNumber, blocked) VALUES (?, ?, ?)',
-            { me, to, blocked and 1 or 0 })
-        if not okRow then
-            print(('^3[whip_phone] a call\'s history row could not be written (%s): the call goes on without it^7'):format(tostring(historyRow)))
-            historyRow = nil
-        end
-        -- Ended while the row was written (one of them hung up, or left): nothing to ring, and the row says so.
-        if calls[call.id] ~= call then
-            record(historyRow, 'missed', false, true)
-            return false, 'That call has ended'
-        end
-        call.row = historyRow
-        -- Blocked while the row was written (Calls.blocked let go of the callee before it had a row to mark).
-        if call.blocked and not blocked then recordBlocked(call.row) end
-
-        -- With the called SIM's sounds (its ringtone, its volume), for a page that has not had its session yet.
-        if call.callee then
-            push(call.callee, 'incoming', { callId = call.id, number = me, sounds = PhoneDB.sounds(to) })
-            push(call.callee, 'state', { callId = call.id, state = 'ringing' })
-        end
-        push(source, 'state', { callId = call.id, state = 'ringing' })
-
-        SetTimeout((Config.RingSeconds or 30) * 1000, function()
-            if calls[call.id] ~= call or call.state ~= 'ringing' then return end
-            record(call.row, 'missed', false, true)
-            push(call.caller, 'state', { callId = call.id, state = 'unavailable', reason = 'No answer' })
-            push(call.callee, 'state', { callId = call.id, state = 'missed' })
-            finish(call)
-        end)
-        return { callId = call.id, state = 'dialing' }
+        return Calls.dial(source, me, args.number)
     end)
 
     -- args = { callId } -> { state = 'active', startedAt }
@@ -466,7 +491,7 @@ Whip.register(function()
         if calls[call.id] ~= call then return false, 'That call has ended' end
         call.state, call.startedAt = 'active', os.time()
         record(call.row, 'answered', true, false)
-        push(call.caller, 'state', { callId = call.id, state = 'active', startedAt = call.startedAt })
+        tell(call, call.caller, 'state', { callId = call.id, state = 'active', startedAt = call.startedAt })
         return { state = 'active', startedAt = call.startedAt }
     end)
 
@@ -477,7 +502,7 @@ Whip.register(function()
         -- (phone:end, a missed call).
         if not call or call.callee ~= source or call.state ~= 'ringing' then return true end
         record(call.row, 'declined', false, true)
-        push(other(call, source), 'state', { callId = call.id, state = 'declined' })
+        tell(call, other(call, source), 'state', { callId = call.id, state = 'declined' })
         finish(call, 'declined')
         return true
     end)
@@ -489,10 +514,10 @@ Whip.register(function()
         local far = other(call, source)
         if call.state == 'ringing' then
             record(call.row, 'missed', false, true)
-            push(far, 'state', { callId = call.id, state = 'missed' })
+            tell(call, far, 'state', { callId = call.id, state = 'missed' })
         else
             record(call.row, 'answered', false, true)
-            push(far, 'state', { callId = call.id, state = 'ended' })
+            tell(call, far, 'state', { callId = call.id, state = 'ended' })
         end
         finish(call)
         return true

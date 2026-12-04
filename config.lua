@@ -44,7 +44,7 @@ Config.Emotes = {
 
 -- Look and sound on a fresh phone; the player's own choices (Settings app) come back with the session. The layout is
 -- not set here: it follows what the player uses (a controller or the mouse and keyboard) on its own.
---   wallpaper    dusk, aurora, ocean, sunset, berry, lagoon, citrus, neon, ember, glacier, orchid, midnight
+--   wallpaper    newera (NERP), dusk, aurora, ocean, sunset, berry, lagoon, citrus, neon, ember, glacier, orchid, midnight
 --                (colourful gradients, made by the phone: html/core/wallpaper.js)
 --   ringtone     marimba, classic, oldphone, digital, chimes, pulse, arcade, vibrate, silent
 --   messageTone  note, tritone, ding, glass, pop, blip, knock, chord, vibrate, none   (a text arriving)
@@ -52,7 +52,7 @@ Config.Emotes = {
 --   soundVolume  0 to 100 (the Settings app offers 25, 50, 75 and 100)
 -- The sounds are made by the phone itself (html/core/sounds.js), no files. Each SIM keeps its own choices.
 Config.Defaults = {
-    wallpaper   = 'dusk',
+    wallpaper   = 'newera',   -- NERP: the New Era gold (html/core/wallpaper.js)
     ringtone    = 'marimba',
     messageTone = 'note',
     notifyTone  = 'ding',

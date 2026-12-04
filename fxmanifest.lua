@@ -28,6 +28,7 @@ server_scripts {
     'server/main.lua',        -- exports: Notify, Push, Open, Close, SetSession, ReloadCache
     'server/contract.lua',    -- the phone's data: session, settings, contacts, messages, the SIM page
     'server/calls.lua',       -- calls and Recents
+    'server/payphones.lua',   -- NERP: payphone calls for nerp_smallresources (Calls.dial, a service number)
     'server/blocks.lua',      -- the block list: numbers a SIM gets no texts or calls from
     'server/lore.lua',        -- lore characters' numbers and the Director's Lore cards
     'server/card.lua',        -- a player's own contact card (Settings > My card)

@@ -919,7 +919,7 @@ export class PhoneOS {
       // held to one app: it draws its own button hints, and there is no home to go to
       (this.isConsole() && !s.forced ? '<div class="hints" data-nofocus></div>' : '') +
       (s.forced ? '' : `<div class="home-bar" data-act="os:home" aria-label="Home"></div>`) +
-      (this.theme.logo ? `<div class="boot${s.boot ? ' on' : ''}">${whipLogo('whip-logo', true)}</div>` : '') +
+      (this.theme.logo ? `<div class="boot${s.boot ? ' on' : ''}">${(this.theme.mark || whipLogo)('whip-logo', true)}</div>` : '') +
       (s.voiceDown && !s.forced ? `<div class="voice-down" data-k="voice-down" data-nofocus>${VOICE_DOWN_ICON}` +
         `<div class="vd-text">${esc(s.voiceDownText || 'Voice connection failed, is the voice resource started?')}</div></div>` : '') +
       (m === 'phone' ? '<div class="punch"></div>' : '');
@@ -1005,7 +1005,7 @@ export class PhoneOS {
     const s = this.s;
     const notifs = s.notifs.map((n) => `<button class="notif" data-k="n${n.id}" data-act="os:notif" data-id="${n.id}" data-app="${esc(n.app)}">${this.bannerIcon(n)}` +
       `<div class="n-body"><div class="n-top"><span class="n-title">${esc(n.title)}</span><span>${kit.fmtWhen(n.time)}</span></div><div class="n-text">${esc(n.text)}</div></div></button>`).join('');
-    return `<div class="lock" data-act="os:unlock">${this.theme.logo ? whipLogo('lock-logo') : ''}<div class="notifs">${notifs}</div>` +
+    return `<div class="lock" data-act="os:unlock">${this.theme.logo ? (this.theme.mark || whipLogo)('lock-logo') : ''}<div class="notifs">${notifs}</div>` +
       `<div class="lock-btns"><span></span><div class="unlock-hint">${this.isConsole() ? '' : s.touch ? 'Tap to unlock' : 'Click to unlock'}</div><span></span></div></div>`;
   }
   badgeFor(m) { const n = +(this.call(m, 'badge') || 0); return n > 0 ? `<b class="badge">${n > 99 ? '99+' : n}</b>` : ''; }
@@ -1167,7 +1167,7 @@ export class PhoneOS {
   }
   tplHome(m) {
     const apps = this.apps, s = this.s;
-    if (!apps.length) return `<div class="home empty-home">${this.theme.logo ? whipLogo('eh-logo') : ''}<b>No apps installed</b><span>Apps are modules. Install one and it shows up here.</span></div>`;
+    if (!apps.length) return `<div class="home empty-home">${this.theme.logo ? (this.theme.mark || whipLogo)('eh-logo') : ''}<b>No apps installed</b><span>Apps are modules. Install one and it shows up here.</span></div>`;
     if (this.isConsole()) return this.tplHomeConsole(m, apps);
     const L = this.arrange(m), moving = this.arranging(m);
     const n = L.pages + (moving ? 1 : 0), page = Math.min(s.homePage, n - 1);

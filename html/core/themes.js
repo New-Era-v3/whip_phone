@@ -251,10 +251,107 @@ const SOLID = `
 .os-screen .cc-tile.on{color:${INK}}
 .os-screen .cc-tile.cc-fold{background:var(--accent);color:#fff}
 `;
+// ---- NERP: the New Era look, layered over whip's (WHIP + SOLID stay as upstream ships them, so an update merges).
+// The server's gold (nerp_theme css/gold-kit.css), its ink #101419, its fonts (Geist for text, Quantico for titles,
+// served by nerp_theme: a stopped nerp_theme only falls back to Jakarta), and the NEW ERA wordmark in place of whip's.
+const NE_INK = 'rgb(16,20,25)';
+const NE_GOLD = 'linear-gradient(135deg,#fff3b0 0%,#f5c542 38%,#d4a017 64%,#8a6212 100%)';
+const NE_FONTS = "@font-face{font-family:'Nerp Text';src:url(https://cfx-nui-nerp_theme/fonts/Geist-Medium.woff2) format('woff2');font-weight:400 800;font-display:block}" +
+  "@font-face{font-family:'Nerp Display';src:url(https://cfx-nui-nerp_theme/fonts/Quantico-Bold.ttf) format('truetype');font-weight:400 900;font-display:block}";
+let neSeq = 0;
+/** The NEW ERA wordmark, as the pause menu draws it: gold letters with a dark edge, a light band sweeping across them,
+ * and ROLEPLAY between two gold rules under it. Same signature as whipLogo (lights: the sweep runs). */
+export function newEraLogo(cls = 'ne-logo', lights = false) {
+  const id = `ne${++neSeq}`;
+  const word = (extra) => `<text ${extra} x="300" y="118" text-anchor="middle" textLength="560" lengthAdjust="spacingAndGlyphs" ` +
+    `font-family="'Nerp Display','Quantico','Arial Narrow',sans-serif" font-weight="700" font-size="128">NEW ERA</text>`;
+  return `<svg class="${cls} ne-mark" viewBox="0 0 600 200" role="img" aria-label="New Era"><defs>` +
+    `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#f5c542"/>` +
+    `<stop offset=".55" stop-color="#d4a017"/><stop offset="1" stop-color="#8a6212"/></linearGradient>` +
+    `<linearGradient id="${id}l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5c542" stop-opacity="0"/><stop offset="1" stop-color="#f5c542" stop-opacity=".9"/></linearGradient>` +
+    `<linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5c542" stop-opacity=".9"/><stop offset="1" stop-color="#f5c542" stop-opacity="0"/></linearGradient>` +
+    `<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="-200" y1="0" x2="0" y2="40"><stop offset="0" stop-color="#fff" stop-opacity="0"/>` +
+    `<stop offset=".5" stop-color="#fffbe6" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>` +
+    (lights ? `<animateTransform attributeName="gradientTransform" type="translate" values="-200 0; 800 0; 800 0" keyTimes="0; .6; 1" dur="3.2s" repeatCount="indefinite"/>` : '') +
+    `</linearGradient></defs>` +
+    word(`fill="url(#${id}g)" stroke="#5c3f08" stroke-width="2" paint-order="stroke"`) +
+    (lights ? word(`fill="url(#${id}s)"`) : '') +
+    `<rect x="40" y="163" width="150" height="2" fill="url(#${id}l)"/><rect x="410" y="163" width="150" height="2" fill="url(#${id}r)"/>` +
+    `<text x="300" y="175" text-anchor="middle" textLength="190" lengthAdjust="spacing" font-family="'Nerp Text','Segoe UI',sans-serif" ` +
+    `font-weight="600" font-size="26" fill="#f5c542" fill-opacity=".85">ROLEPLAY</text></svg>`;
+}
+const NEWERA = `
+.os-screen,.os-screen.light{
+  --font-ui:'Nerp Text','Plus Jakarta Sans','Segoe UI',sans-serif;--font-display:'Nerp Text','Plus Jakarta Sans','Segoe UI',sans-serif;
+  --font-head:'Nerp Display','Plus Jakarta Sans','Segoe UI',sans-serif;--font-mono:'Nerp Text','Plus Jakarta Sans','Segoe UI',sans-serif;
+  --r-card:6px;--r-tile:8px;--r-btn:99px;--r-field:99px;--r-sheet:10px;
+  --bg:${NE_INK};--accent:#f5c542;--orange:#f29e4c;--yellow:#f5c542;--green:#8fd3a8;--red:#ef655b;
+  --text:#ebf2ed;--text2:rgba(235,242,237,.6);--text3:rgba(235,242,237,.32);--sep:rgba(245,197,66,.12);--edge:rgba(245,197,66,.16);
+  --glass:rgba(16,20,25,.94);--pane:rgba(16,20,25,.9);--pane-raised:rgba(16,20,25,.97);--scrim:rgba(8,10,13,.8);
+  --lift:inset 0 1px 0 rgba(255,243,176,.06);
+  --sh:0 4px 20px rgba(0,0,0,.45),inset 0 0 0 1px rgba(245,197,66,.14),inset 0 1px 0 rgba(255,243,176,.08);
+  --sh-lg:0 10px 32px rgba(0,0,0,.55),inset 0 0 0 1px rgba(245,197,66,.16),inset 0 1px 0 rgba(255,243,176,.08);
+}
+/* titles: the server's italic Quantico caps; the big ones in gold */
+.os-screen .big-title{font-family:var(--font-head);font-style:italic;font-weight:700;text-transform:uppercase;letter-spacing:.04em;
+  background:linear-gradient(110deg,#d4a017 0%,#f5c542 32%,#fffbe6 50%,#f5c542 68%,#d4a017 100%) 100% 0/250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.os-screen .nav .n-title{font-family:var(--font-head);font-style:italic;text-transform:uppercase;letter-spacing:.06em}
+.os-screen .list-h{color:rgba(245,197,66,.78);letter-spacing:.16em}
+.os-screen .nav .back,.os-screen .nav .n-act{color:var(--accent)}
+/* surfaces: the dark New Era card with a gold rim */
+.os-screen .app-win,.os-screen .ph-view,.os-screen .wx,.os-screen .wx.night,.os-screen .rd,.os-screen .call{background:${NE_INK}}
+.os-screen .list,.os-screen .veh,.os-screen .evs .e,.os-screen .wx-card{background:linear-gradient(180deg,rgb(27,30,32) 0%,rgb(21,25,30) 100%);
+  box-shadow:0 4px 14px rgba(0,0,0,.4),inset 0 0 0 1px rgba(245,197,66,.12),inset 0 1px 0 rgba(255,243,176,.07)}
+.os-screen .notif,.os-screen .widget,.os-screen .map-card,.os-screen .lock-btn,.os-screen .w-weather,.os-screen .w-music,.os-screen .w-cal{background:rgb(18,22,27);border-color:rgba(245,197,66,.16)}
+.os-screen .tabbar,.os-screen .br-bar{background:rgb(13,16,20);border-top:1px solid rgba(245,197,66,.14)}
+.os-screen .sheet{border-top:1px solid rgba(245,197,66,.35)}
+/* "this one" is gold with ink, as the theme's chosen pill */
+.os-screen .row.sel,.os-screen .thread.sel,.os-screen .mail-row.sel,.os-screen .seg button.on,.os-screen .cal-g button.sel span,
+.os-screen .bub.me,.os-screen .lock-btn.on,.os-screen .cc-quad .cc-mini.on,.os-screen .cc-tile.on{background:${NE_GOLD}!important;color:${NE_INK}}
+.os-screen .row.sel .r-sub,.os-screen .row.sel .r-val,.os-screen .thread.sel .t-time,.os-screen .thread.sel .t-prev,.os-screen .mail-row.sel .mr-time,.os-screen .mail-row.sel .mr-p{color:rgba(16,20,25,.66)}
+.os-screen .row .r-ico{background:rgba(245,197,66,.08)!important;box-shadow:inset 0 0 0 1px rgba(245,197,66,.22);color:#f5c542}
+.os-screen .sw.on,.os-screen .cc-slider .fill,.os-screen .days .bar i,.os-screen .home-bar{background:${NE_GOLD}}
+.os-screen .btn{font-family:var(--font-head);font-style:italic;text-transform:uppercase;letter-spacing:.08em;font-size:13px}
+.os-screen .btn:not(.gray):not(.red):not(.green){background:${NE_GOLD};color:${NE_INK}}
+.os-screen .btn.gray{box-shadow:inset 0 0 0 1px rgba(245,197,66,.2)}
+.os-screen .btn.green{background:#8fd3a8}
+.os-screen .fab,.os-screen .badge,.os-screen .cc-fold,.os-screen .cc-tile.cc-fold,.os-screen .cal-g button.sel.today span{background:${NE_GOLD};color:${NE_INK};box-shadow:0 4px 14px rgba(212,160,23,.3)}
+.os-screen .cc-fold svg{stroke:${NE_INK}}
+.os-screen .search,.os-screen .composer .field{box-shadow:inset 0 0 0 1px rgba(245,197,66,.14)}
+/* app icons, dock and notification gauges: a gold ring round a black-to-bronze disc, filled with gold on hover */
+.os-screen .ico::before,.os-screen .home .dock .ico::before{
+  background:${NE_GOLD} bottom/100% 0% no-repeat,linear-gradient(160deg,#050404 0%,#0e0b07 48%,#3a2a0d 100%)}
+.os-screen .ico::after,.os-screen .home .dock .ico::after,.os-screen .banner .ico::after{border-color:rgba(245,197,66,.62)}
+.os-screen .ico svg,.os-screen .ico>span{color:#f7e3a6}
+.os-screen.mk.in-mouse .app-icon:hover .ico svg,.os-screen.mk .app-icon.kf .ico svg,.os-screen.console .tile.kf .ico svg{color:${NE_INK}}
+.os-screen .banner{--state:#f5c542;background:rgba(16,20,25,.95);border-color:rgba(245,197,66,.2)}
+.os-screen .banner .ico::before{background:linear-gradient(var(--state),var(--state)) bottom/100% 0% no-repeat,linear-gradient(160deg,#050404 0%,#0e0b07 48%,#3a2a0d 100%)}
+.os-screen .banner[data-kind="success"],.os-screen .banner[data-kind="call"]{--state:#8fd3a8}
+.os-screen .banner[data-kind="error"]{--state:#ef655b}
+.os-screen .banner[data-kind="warning"]{--state:#f29e4c}
+.os-screen .banner[data-kind="command"]{--state:#f5c542}
+.os-screen .banner .b-act.t-accept{background:#8fd3a8}
+.os-screen .banner .b-act.t-reject{background:#ef655b}
+.os-screen .home .dock{background:rgba(16,20,25,.82);border-color:rgba(245,197,66,.2)}
+.os-screen .home .dock::before,.os-screen .banner::before{left:10%;right:10%;background:linear-gradient(90deg,transparent,rgba(245,197,66,.85),transparent)}
+.os-screen .home .dock .div{background:rgba(245,197,66,.25)}
+/* the wordmark: lock screen over the clock, boot, an empty home, About */
+.os-screen .ne-mark{display:block;filter:drop-shadow(0 2px 8px rgba(0,0,0,.65)) drop-shadow(0 0 14px rgba(212,160,23,.25))}
+.os-screen.phone .lock-logo{top:58px;width:150px}
+.os-screen.tablet .lock-logo{top:38px;width:190px}
+.os-screen.phone .lock-clock{top:118px}
+.os-screen.tablet .lock-clock{top:102px}
+.os-screen .lc-date{color:rgba(247,227,166,.92);text-transform:uppercase;letter-spacing:.14em;font-size:13px}
+.os-screen .boot{background:radial-gradient(ellipse at 50% 45%,#1c1608 0%,#07080a 62%,#000 100%)}
+.os-screen .boot .ne-logo,.os-screen .boot .whip-logo{width:68%;color:#f5c542}
+.os-screen.tablet .boot .ne-logo,.os-screen.tablet .boot .whip-logo{width:42%}
+.os-screen .empty-home .eh-logo{width:200px;opacity:1}
+`;
 export const THEMES = {
   solid: {
-    name: 'whip', note: 'night glass, solid lists, capsule-gauge icons', osName: 'whip', logo: true, darkOnly: true,
-    wallpaper: 'dusk', fontFace: WHIP_FONTS, css: WHIP + SOLID,
+    name: 'New Era', note: 'New Era RP: dark cards, gold, capsule-gauge icons', osName: 'New Era', logo: true, darkOnly: true,
+    mark: newEraLogo, wallpaper: 'newera', fontFace: WHIP_FONTS + NE_FONTS, css: WHIP + SOLID + NEWERA,
   },
 };
 export const DEFAULT_THEME = 'solid';   // the phone has one look (the theme plumbing stays so it can change in one place)

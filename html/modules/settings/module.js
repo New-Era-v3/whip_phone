@@ -132,7 +132,7 @@
       return K.list(mods.map((m) => K.row({ icon: I.apps, label: m.name, sub: `${m.external ? 'Module from another resource' : 'Built-in module'}${m.version ? ' · v' + m.version : ''}`, value: '' })), { header: `${mods.length} installed`, inset: 58, footer: 'Apps are modules: removing one removes the app, the phone keeps working.' });
     }
     if (p === 'about') {
-      return K.list([['Name', myName(sess) || '—'], ['Number', simLine(sess)], ['Model', 'Duo Fold'], ['Software', 'whip 1.0'], ['Apps', String(app.modules().length)]]
+      return K.list([['Name', myName(sess) || '—'], ['Number', simLine(sess)], ['Model', 'Duo Fold'], ['Software', 'New Era OS 1.0'], ['Apps', String(app.modules().length)]]
         .map(([a, b]) => K.row({ label: a, value: b })), { inset: 14 });
     }
     return '';
