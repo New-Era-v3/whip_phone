@@ -340,8 +340,10 @@ const NEWERA = `
 .os-screen .ne-mark{display:block;filter:drop-shadow(0 2px 8px rgba(0,0,0,.65)) drop-shadow(0 0 14px rgba(212,160,23,.25))}
 .os-screen.phone .lock-logo{top:58px;width:150px}
 .os-screen.tablet .lock-logo{top:38px;width:190px}
-.os-screen.phone .lock-clock{top:118px}
-.os-screen.tablet .lock-clock{top:102px}
+/* NERP: no wordmark on the lock screen or the boot splash; the clock moves up into its place */
+.os-screen .lock-logo,.os-screen .boot .ne-logo{display:none}
+.os-screen.phone .lock-clock{top:72px}
+.os-screen.tablet .lock-clock{top:56px}
 .os-screen .lc-date{color:rgba(247,227,166,.92);text-transform:uppercase;letter-spacing:.14em;font-size:13px}
 .os-screen .boot{background:radial-gradient(ellipse at 50% 45%,#1c1608 0%,#07080a 62%,#000 100%)}
 .os-screen .boot .ne-logo,.os-screen .boot .whip-logo{width:68%;color:#f5c542}
