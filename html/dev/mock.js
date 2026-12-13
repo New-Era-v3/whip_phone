@@ -1,7 +1,9 @@
 // Browser preview only: a stand-in for client/main.lua plus the framework, so the phone can be tried without the game.
 // It answers the same requests the framework will (docs/FRAMEWORK.md) from in-memory sample data, and plays the
 // pushes the framework would send (call progress, incoming texts and calls, notifications). Never loaded in game.
-const S = () => Math.floor(Date.now() / 1000);
+import { NERP_APPS, nerpHandlers } from './nerp_apps.js';
+
+const S =() => Math.floor(Date.now() / 1000);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const digits = (n) => String(n ?? '').replace(/\D/g, '');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -462,6 +464,9 @@ export function createMock({ modules = ['phone', 'messages', 'bank', 'business',
     },
   };
 
+  // 'nerp' in the module list = every app other NERP resources register (dev/nerp_apps.js), with their mock answers
+  Object.assign(handlers, nerpHandlers({ push }));
+
   function receive(number, text) {
     if (isBlocked(number)) return;   // kept from this SIM, as the server does
     const m = { id: ++nextId, me: false, text, time: S() };
@@ -476,7 +481,7 @@ export function createMock({ modules = ['phone', 'messages', 'bank', 'business',
       bridge = b;
       if (name === 'ready') {
         setTimeout(() => {
-          b.emit({ type: 'init', config: {}, modules: modules.map((id) => (id === 'example' ? EXAMPLE : id === 'example3d' ? EXAMPLE_3D : { id, script: `modules/${id}/module.js` })) });
+          b.emit({ type: 'init', config: {}, modules: modules.flatMap((id) => (id === 'nerp' ? NERP_APPS : id === 'example' ? EXAMPLE : id === 'example3d' ? EXAMPLE_3D : { id, script: `modules/${id}/module.js` })) });
           if (modules.includes('example3d')) setInterval(() => { walk = (walk + 1) % WALK.length; push('atlas', 'moved', me3d()); }, 6000);
           b.emit({ type: 'session', session: { ...me, settings, home } });
         }, 0);

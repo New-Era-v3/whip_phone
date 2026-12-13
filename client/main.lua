@@ -1,19 +1,13 @@
 -- whip_phone client: opens and closes the phone, owns NUI focus, tells the page which modules to load, and forwards
 -- every module request to the framework (whip_core SecureCallbacks, see docs/FRAMEWORK.md). No phone data lives here:
--- the framework answers every request.
+-- the framework answers every request. Every message to the page goes through PhoneScreen.send (client/screen.lua).
 
 local RES = GetCurrentResourceName()
-local nuiReady = false
 local open = false          -- the player is using the phone (it has NUI focus)
 local view = 'hidden'       -- what the page shows: hidden | peek | phone | tablet
 local external = {}         -- module id -> { id, resource, ns, script } (apps from other resources)
-local queue = {}            -- page messages sent before the page was ready
 
 local function debug(...) if Config.Debug then print('[whip_phone]', ...) end end
-
-local function nui(msg)
-    if nuiReady then SendNUIMessage(msg) else queue[#queue + 1] = msg end
-end
 
 -- ---------------------------------------------------------------- modules
 -- THE DEVELOPER APPS (Config.DeveloperApps): only while this player's developer mode is on (/w), coming and going as
@@ -72,7 +66,7 @@ exports('RegisterModule', function(def)
     local script = tostring(def.script or 'html/module.js'):gsub('^/+', '')
     local m = { id = def.id, resource = res, ns = def.ns or res, script = ('https://cfx-nui-%s/%s'):format(res, script) }
     external[def.id] = m
-    if nuiReady then SendNUIMessage({ type = 'module', module = { id = m.id, script = m.script, ns = m.ns, external = true } }) end
+    if PhoneScreen.isReady() then PhoneScreen.send({ type = 'module', module = { id = m.id, script = m.script, ns = m.ns, external = true } }) end
     debug(('module %s registered by %s'):format(m.id, res))
     return true
 end)
@@ -83,13 +77,13 @@ exports('UnregisterModule', function(id)
     if not m then return false, ('there is no phone app "%s"'):format(tostring(id)) end
     if m.resource ~= res then return false, ('the phone app "%s" belongs to %s'):format(tostring(id), m.resource) end
     external[id] = nil
-    nui({ type = 'unmodule', id = id })
+    PhoneScreen.send({ type = 'unmodule', id = id })
     return true
 end)
 
 AddEventHandler('onResourceStop', function(res)
     for id, m in pairs(external) do
-        if m.resource == res then external[id] = nil; nui({ type = 'unmodule', id = id }) end
+        if m.resource == res then external[id] = nil; PhoneScreen.send({ type = 'unmodule', id = id }) end
     end
 end)
 
@@ -98,14 +92,14 @@ AddEventHandler('whip_core:devtools:modeChanged', function(e)
     local on = type(e) == 'table' and e.on == true
     if on == devOn then return end
     devOn = on
-    if not nuiReady then return end
+    if not PhoneScreen.isReady() then return end
     for _, id in ipairs(Config.DeveloperApps or {}) do
         if on then
             local one = {}
             builtIn(id, one)
-            if one[1] then SendNUIMessage({ type = 'module', module = one[1] }) end
+            if one[1] then PhoneScreen.send({ type = 'module', module = one[1] }) end
         else
-            SendNUIMessage({ type = 'unmodule', id = id })
+            PhoneScreen.send({ type = 'unmodule', id = id })
         end
     end
 end)
@@ -114,7 +108,7 @@ end)
 -- While no voice system runs (whip_voice, or another voice resource: whip_core says), the phone shows
 -- Config.VoiceDownText over everything, and cannot be used. Back the moment one starts again.
 local function voiceState()
-    nui({ type = 'status', voiceDown = not Whip.voiceSystem(), voiceDownText = Config.VoiceDownText })
+    PhoneScreen.send({ type = 'status', voiceDown = not Whip.voiceSystem(), voiceDownText = Config.VoiceDownText })
 end
 AddEventHandler('whip_core:voice:systemChanged', voiceState)
 
@@ -125,14 +119,15 @@ AddEventHandler('whip_core:voice:systemChanged', voiceState)
 -- the phone out — the stick is theirs, not the phone's.
 -- The D-pad's and RB's releases go too, and a held D-pad's repeats say so (rep): an app that reads the buttons
 -- itself (a skill check game) steps a held direction at its own pace, the same on a pad as on a keyboard.
+-- Menu's release too: on the tablet's Stage Manager a held Menu opens the recent-apps strip (html/core/stage.js).
 local screen = Whip.padScreen({
     buttons   = { 'up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'lb', 'rb', 'menu' },
     stick     = false,
-    releases  = { a = true, up = true, down = true, left = true, right = true, rb = true },
+    releases  = { a = true, up = true, down = true, left = true, right = true, rb = true, menu = true },
     keepInput = 'always',
     -- the pad buttons that would act in the world too: jump, get in, cover, reload, melee, sprint
     block     = { controls = { 21, 22, 23, 24, 25, 37, 44, 45, 140, 141, 142, 143, 257, 263, 264 } },
-    onButton  = function(cmd, down, rep) nui({ type = 'cmd', cmd = cmd, down = down, rep = rep }) end,
+    onButton  = function(cmd, down, rep) PhoneScreen.send({ type = 'cmd', cmd = cmd, down = down, rep = rep }) end,
     onDevice  = function() end,   -- the page has no cursor of its own to hide: the focus is it
 })
 
@@ -206,6 +201,12 @@ local function setOpen(on, mode)
     if open == on then return end
     open = on
     if on then watchKnockedDown() end
+    -- PROP MODE (plan 015): the phone in the hand, its focus and its camera are client/prop_focus.lua's
+    if PhoneScreen.mode() == 'prop' then
+        if on then PropMode.out(mode or 'phone') else PropMode.away() end
+        TriggerEvent('whip_phone:client:opened', on)
+        return
+    end
     if on then screen:open() else screen:close() end
     if on then
         -- Chat and prompts make way. THE HUD STAYS (keepHud): the status HUD, the minimap and the vehicle dial stay
@@ -250,7 +251,7 @@ end
 local sentSession = nil       -- json of the last session the page got
 local function sendSession(session, force)
     local key = json.encode(session)
-    if force or key ~= sentSession then sentSession = key; nui({ type = 'session', session = session }) end
+    if force or key ~= sentSession then sentSession = key; PhoneScreen.send({ type = 'session', session = session }) end
 end
 
 --- Used from the inventory: the inventory makes way, so the phone is not drawn over it.
@@ -278,7 +279,7 @@ local function openPhone(mode, fromItem)
             if putAway ~= mine then return false end
             if s then sendSession(s) end
         end
-        nui({ type = 'open', mode = mode })
+        PhoneScreen.send({ type = 'open', mode = mode })
         return true
     end
     local session, reason = loadSession(not fromItem)
@@ -292,7 +293,7 @@ local function openPhone(mode, fromItem)
     sendSession(session)
     setOpen(true, mode)
     -- pad: opened from a controller, so the page starts in the pad's layout (and the focus has no cursor)
-    nui({ type = 'open', mode = mode, pad = screen:isPad() })
+    PhoneScreen.send({ type = 'open', mode = mode, pad = screen:isPad() })
     return true
 end
 
@@ -304,7 +305,7 @@ closePhone = function()
     if endForced then endForced({ passed = false, why = 'cancelled' }) end
     if not open then return end
     setOpen(false)
-    nui({ type = 'close' })
+    PhoneScreen.send({ type = 'close' })
 end
 
 -- ---------------------------------------------------------------- an app the phone is held to (RunApp)
@@ -319,11 +320,11 @@ endForced = function(result)
     if not f then return end
     forced = nil
     Whip.core:UnblockControls('whip_phone:forced')
-    nui({ type = 'unforce' })
+    PhoneScreen.send({ type = 'unforce' })
     if not f.wasOpen then
-        if open then setOpen(false); nui({ type = 'close' }) end
+        if open then setOpen(false); PhoneScreen.send({ type = 'close' }) end
     elseif open and f.wasView == 'phone' then
-        nui({ type = 'open', mode = 'phone' })
+        PhoneScreen.send({ type = 'open', mode = 'phone' })
     end
     f.p:resolve(type(result) == 'table' and result or {})
 end
@@ -343,7 +344,10 @@ end
 local function runApp(id, args)
     if forced then return nil, 'busy' end
     if not hasApp(id) then return nil, 'no app' end
-    if not nuiReady then return nil, 'not ready' end
+    PhoneScreen.wake()   -- prop mode: the phone's page is given back while pocketed, and made again here
+    local readyBy = GetGameTimer() + 8000
+    while PhoneScreen.mode() == 'prop' and not PhoneScreen.isReady() and GetGameTimer() < readyBy do Wait(100) end
+    if not PhoneScreen.isReady() then return nil, 'not ready' end
     if Whip.core:IsPlayerDead() == true then return nil, 'dead' end
     local f = { app = id, p = promise.new(), wasOpen = open, wasView = view }
     forced = f
@@ -356,7 +360,7 @@ local function runApp(id, args)
     end
     -- Called off while it came out (put away, a death, the run over): already answered, nothing shown
     if forced ~= f then return Citizen.Await(f.p) end
-    nui({ type = 'force', app = id, args = type(args) == 'table' and args or {}, pad = screen:isPad() })
+    PhoneScreen.send({ type = 'force', app = id, args = type(args) == 'table' and args or {}, pad = screen:isPad() })
     return Citizen.Await(f.p)
 end
 
@@ -388,72 +392,7 @@ end)
 exports('RunApp', function(id, args) return runApp(id, args) end)
 exports('IsHeld', function() return forced ~= nil end)
 
--- ---------------------------------------------------------------- the skill check games (shared/skillgames.lua)
--- The client half of each: whip_core's skill check asks for one (SkillCheck with { game = 'phone.reroute' }, the
--- Director's Skill Check card) and this plays it on the phone. The server half checks they have a phone first.
-for _, g in ipairs(PhoneSkillGames.list()) do
-    Whip.skillCheckGame(g.id, {
-        -- A client script's SkillCheck({ game }) asks here (the server's asks server/skillgames.lua): no phone, no
-        -- game. From what this game already knows of the pockets: it must not wait.
-        canStart = function()
-            if (tonumber(Whip.core:GetItemCount('phone')) or 0) > 0 then return true end
-            return false, Config.SkillGameNoPhone or 'You need a phone!'
-        end,
-        run = function(difficulty)
-            local cfg = PhoneSkillGames.level(g.key, difficulty)
-            if not cfg then return false, 'failed' end
-            local result, why = runApp('skillcheck', { game = g.key, level = difficulty, cfg = cfg, label = g.name, goal = g.goal })
-            if not result then return false, (why == 'busy' and 'busy') or 'cancelled' end
-            if result.passed == true then return true end
-            return false, (result.why == 'cancelled' or result.why == 'timeout') and result.why or 'failed'
-        end,
-        cancel = function()
-            if forced and forced.app == 'skillcheck' then endForced({ passed = false, why = 'cancelled' }) end
-        end,
-    })
-end
-
--- ---------------------------------------------------------------- the Skill Check Tester (a developer app)
--- html/modules/skilltest asks the server (server/skilltest.lua checks it is a developer), and the server hands the
--- test here. TEST RUNS ONLY: it plays with the tester's numbers, never saved, and nothing hangs on
--- the answer, which goes back to the app as a push ('result').
---   The ring: it takes no focus (whip_core reads the hands through the game) and will not start over a screen that
---   has it, so the phone is put away first, and comes back out with the answer.
---   A phone game: it plays on the phone as any skill check does (held to it), and the tester is back when it ends.
-local testing = false
-
-local function testAnswer(t, passed, why, ms, reason)
-    nui({ type = 'push', module = 'skilltest', event = 'result', data = {
-        game = t.game, level = t.level, passed = passed == true, why = passed ~= true and (why or 'failed') or nil,
-        ms = tonumber(ms), reason = type(reason) == 'string' and reason or nil } })
-end
-
-RegisterNetEvent('whip_phone:client:skilltest', function(t)
-    if type(t) ~= 'table' or type(t.settings) ~= 'table' then return end
-    if testing or forced then return testAnswer(t, false, 'busy') end
-    if not (devOn and Whip.core:HasDevTools() == true) then return testAnswer(t, false, 'not a developer') end
-    testing = true
-    CreateThread(function()
-        if t.game == 'ring' then
-            closePhone()
-            local started = GetGameTimer()
-            local passed, why = Whip.core:SkillCheck({ level = t.settings })
-            local ms = GetGameTimer() - started
-            openPhone('phone')
-            testAnswer(t, passed, why, ms)
-        else
-            local g = PhoneSkillGames.info(t.game)
-            if not g then
-                testAnswer(t, false, 'no such game')
-            else
-                local result, why = runApp('skillcheck', { game = g.key, level = t.level, cfg = t.settings, label = g.name, goal = g.goal })
-                if result then testAnswer(t, result.passed, result.why, result.ms, result.reason)
-                else testAnswer(t, false, why) end
-            end
-        end
-        testing = false
-    end)
-end)
+-- (The skill check games and the Skill Check Tester play through runApp: client/skillgames.lua.)
 
 RegisterCommand('+whip_phone', function()
     if open then closePhone() return end
@@ -469,7 +408,7 @@ RegisterKeyMapping('+whip_phone', 'Phone: open / close', 'keyboard', Config.Open
 local function callKey(which)
     -- Typing in chat or another UI has the keys; the phone's own focus is not that (its typing keeps the keys anyway)
     if not open and Whip.core:IsGameInputFree() == false then return end
-    nui({ type = 'push', module = 'phone', event = 'callKey', data = { key = which } })
+    PhoneScreen.send({ type = 'push', module = 'phone', event = 'callKey', data = { key = which } })
 end
 RegisterCommand('whip_phone_answer', function() callKey('answer') end, false)
 RegisterCommand('whip_phone_decline', function() callKey('decline') end, false)
@@ -493,14 +432,12 @@ end)
 
 -- ---------------------------------------------------------------- page -> Lua
 RegisterNUICallback('ready', function(data, cb)
-    nuiReady = true
     sentSession = nil                                            -- a (re)loaded page has no session yet
     devOn = Whip.core:HasDevTools() == true                     -- (whip_phone started with developer mode on)
-    SendNUIMessage({ type = 'init', modules = moduleList(), config = {
+    -- the init first, then what waited for the page
+    PhoneScreen.ready(true, { type = 'init', modules = moduleList(), config = {
         phoneScale = Config.PhoneSize, defaults = Config.Defaults, clock = Config.GameClock and 'game' or 'real',
     } })
-    for _, m in ipairs(queue) do SendNUIMessage(m) end
-    queue = {}
     voiceState()
     if data and data.error then print('[whip_phone] the page could not load the phone model: ' .. tostring(data.error)) end
     cb({})
@@ -537,54 +474,12 @@ RegisterNUICallback('close', function(_, cb)
     cb({})
 end)
 
--- The fold animation photographs the screen, and that picture can't load files: images and fonts in apps are copied
--- in as data: URLs. A file in another resource may not be fetchable from this page (cross-origin), so the page asks
--- here: https://cfx-nui-<resource>/<path> (or nui://) -> LoadResourceFile -> base64. Images and fonts only, <= 3 MB.
-local ASSET_TYPES = {
-    png = 'image/png', jpg = 'image/jpeg', jpeg = 'image/jpeg', gif = 'image/gif', webp = 'image/webp', svg = 'image/svg+xml',
-    avif = 'image/avif', woff2 = 'font/woff2', woff = 'font/woff', ttf = 'font/ttf', otf = 'font/otf',
-}
-local B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-local PAIR = {}                      -- 12 bits -> 2 base64 characters
-for i = 0, 4095 do
-    local hi, lo = (i >> 6) + 1, (i & 63) + 1
-    PAIR[i] = B64:sub(hi, hi) .. B64:sub(lo, lo)
-end
-local function base64(s)
-    local out, n, k = {}, #s, 0
-    local full = n - n % 3
-    for i = 1, full, 3 do
-        local a, b, c = s:byte(i, i + 2)
-        local v = (a << 16) | (b << 8) | c
-        k = k + 1; out[k] = PAIR[v >> 12] .. PAIR[v & 4095]
-        if k % 20000 == 0 then Wait(0) end                       -- big files: spread over frames
-    end
-    if n - full == 1 then
-        k = k + 1; out[k] = PAIR[s:byte(n) << 4] .. '=='
-    elseif n - full == 2 then
-        local v = (s:byte(n - 1) << 16) | (s:byte(n) << 8)
-        local c = ((v >> 6) & 63) + 1
-        k = k + 1; out[k] = PAIR[v >> 12] .. B64:sub(c, c) .. '='
-    end
-    return table.concat(out)
-end
-RegisterNUICallback('asset', function(data, cb)
-    local url = type(data) == 'table' and type(data.url) == 'string' and data.url or ''
-    local res, path = url:match('^https://cfx%-nui%-([^/]+)/([^?#]+)')
-    if not res then res, path = url:match('^nui://([^/]+)/([^?#]+)') end
-    if not res then return cb({}) end
-    path = path:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
-    local mime = ASSET_TYPES[(path:match('%.(%w+)$') or ''):lower()]
-    if not mime or path:find('..', 1, true) or GetResourceState(res) ~= 'started' then return cb({}) end
-    CreateThread(function()
-        local raw = LoadResourceFile(res, path)
-        if not raw or #raw == 0 or #raw > 3 * 1024 * 1024 then return cb({}) end
-        cb({ data = ('data:%s;base64,%s'):format(mime, base64(raw)) })
-    end)
-end)
+-- (The fold animation's 'asset' callback, files copied in as data: URLs: client/assets.lua.)
 
 RegisterNUICallback('typing', function(data, cb)
     screen:typing(data and data.on == true)
+    PropInput.setTyping(data and data.on == true)   -- (prop mode: Backspace is text, not "drop the focus")
+    PropAnim.setTyping(data and data.on == true)    -- (prop mode: the open phone's hands type)
     cb({})
 end)
 
@@ -618,18 +513,20 @@ Whip.register(function() if area then sendArea() end end)
 
 RegisterNUICallback('state', function(data, cb)
     view = data and data.state or view
-    -- Unfolded into a tablet, or folded back: what is in the hand follows (sent once the fold has settled).
-    if open and (view == 'phone' or view == 'tablet') then inHand(view) end
+    -- Unfolded into a tablet, or folded back: what is in the hand follows (sent once the fold has settled). In prop
+    -- mode the hinge turns and the camera follows (client/prop_focus.lua).
+    if open and PhoneScreen.mode() == 'prop' then PropMode.view(view)
+    elseif open and (view == 'phone' or view == 'tablet') then inHand(view) end
     TriggerEvent('whip_phone:client:state', view)
     cb({})
 end)
 
 -- ---------------------------------------------------------------- server / other resources -> page
 RegisterNetEvent('whip_phone:client:push', function(module, event, data)
-    nui({ type = 'push', module = module, event = event, data = data })
+    PhoneScreen.send({ type = 'push', module = module, event = event, data = data })
 end)
 RegisterNetEvent('whip_phone:client:notify', function(n)
-    if type(n) == 'table' then nui({ type = 'notify', notification = n }) end
+    if type(n) == 'table' then PhoneScreen.send({ type = 'notify', notification = n }) end
 end)
 RegisterNetEvent('whip_phone:client:session', function(session)
     sendSession(session, true)
@@ -639,7 +536,7 @@ end)
 -- (whip_core's local news, whip_core:ask:cancelled { token }: not its network message, which is whip's own)
 AddEventHandler('whip_core:ask:cancelled', function(e)
     if GetInvokingResource() ~= 'whip_core' or type(e) ~= 'table' then return end
-    if e.token ~= nil then nui({ type = 'push', module = 'phone', event = 'inviteGone', data = { token = e.token } }) end
+    if e.token ~= nil then PhoneScreen.send({ type = 'push', module = 'phone', event = 'inviteGone', data = { token = e.token } }) end
 end)
 RegisterNetEvent('whip_phone:client:open', function(mode, fromItem) CreateThread(function() openPhone(mode, fromItem == true) end) end)
 RegisterNetEvent('whip_phone:client:close', closePhone)
@@ -656,8 +553,8 @@ exports('Open', function(mode) CreateThread(function() openPhone(mode) end) end)
 exports('Close', closePhone)
 exports('IsOpen', function() return open end)
 exports('GetState', function() return view end)
-exports('Notify', function(n) if type(n) == 'table' then nui({ type = 'notify', notification = n }) end end)
-exports('Push', function(module, event, data) nui({ type = 'push', module = module, event = event, data = data }) end)
+exports('Notify', function(n) if type(n) == 'table' then PhoneScreen.send({ type = 'notify', notification = n }) end end)
+exports('Push', function(module, event, data) PhoneScreen.send({ type = 'push', module = module, event = event, data = data }) end)
 
 -- ---------------------------------------------------------------- game clock on the status bar
 CreateThread(function()
@@ -666,7 +563,7 @@ CreateThread(function()
         Wait(2000)
         if Config.GameClock and view ~= 'hidden' then
             local h, m = GetClockHours(), GetClockMinutes()
-            if h ~= lastH or m ~= lastM then lastH, lastM = h, m; nui({ type = 'time', h = h, m = m }) end
+            if h ~= lastH or m ~= lastM then lastH, lastM = h, m; PhoneScreen.send({ type = 'time', h = h, m = m }) end
         end
     end
 end)
@@ -682,3 +579,20 @@ end)
 -- A DEATH PUTS IT AWAY AND ENDS THE CALL: the server hangs the call up (server/calls.lua); this takes the phone off
 -- the screen, with its focus and its control block — which also kept the death screen's hide key from working.
 AddEventHandler('whip_core:player:died', closePhone)
+
+-- THE PHONE'S OWN FUNCTIONS FOR ITS OTHER CLIENT FILES (client/skillgames.lua, loaded after this one): a small table,
+-- so they reach what they need here without the locals becoming globals.
+PhoneClient = {
+    runApp = runApp,
+    openPhone = openPhone,
+    closePhone = closePhone,
+    isOpen = function() return open end,
+    --- The app the phone is held to (RunApp), or nil.
+    heldApp = function() return forced and forced.app or nil end,
+    --- Let go of the held app with this answer (a skill check called off).
+    letGo = function(result) endForced(result) end,
+    --- Are the developer apps on (this player's developer mode)?
+    devOn = function() return devOn end,
+    --- The focus and the controller (Whip.padScreen): prop mode takes and drops it (client/prop_focus.lua).
+    screen = screen,
+}

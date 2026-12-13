@@ -5,16 +5,17 @@ import { CSS, MOUNT_CSS } from './style.js';
 import { THEMES, themeCSS, whipLogo, DEFAULT_THEME } from './themes.js';
 import { makeWallpaper, paintPanel, PALETTES, resolveWallpaper, DEFAULT_WALLPAPER } from './wallpaper.js';
 import { Focus, ACT_HINT } from './focus.js';
-import { GLYPH, I, appIcon } from './icons.js';
+import { GLYPH, I, appIcon, iconStyle } from './icons.js';
 import { kit, esc, digits, picUrl, frameStyle } from './kit.js';
 import { scopeCss, resolveUrls, shieldCss } from './scope.js';
 import { PhoneSounds, SOUND_KEYS } from './sounds.js';
+import { Stage, STAGE_CSS } from './stage.js';
 
 export const SIZE = { phone: [390, 578], tablet: [1024, 722], tabletP: [722, 1024] };
-const STACK = { top: 60, pitch: 66, gap: 8 }, STACK_MAX = 3, STACK_LIFE = 5000;   // notification stack (phone view px)
+const STACK = { top: 62, pitch: 70, gap: 8 }, STACK_MAX = 3, STACK_LIFE = 5000;   // notification stack (phone view px)
 // The phone's home grid is 4 x 4: a fifth row (it was 20) sat behind the page dots and the dock, which only
 // showed once a page held more than 16 apps (7 Oct 2026, when every slot became a place an app can go).
-const PER_PAGE = { phone: 16, tablet: 24 }, CONSOLE_PER_PAGE = 9, DOCK_MAX = { phone: 4, tablet: 6 };
+const PER_PAGE = { phone: 16, tablet: 16 }, CONSOLE_PER_PAGE = 9, DOCK_MAX = { phone: 4, tablet: 6 };
 // An app's place on the home screen: a slot number, page * PER_PAGE + slot, for each grid (the phone's and the
 // tablet's; the controller layout follows the phone's order).
 const MAX_SLOT = 16 * 12;
@@ -24,6 +25,38 @@ const pad2 = (n) => String(n).padStart(2, '0');
 // the "voice connection failed" screen's picture: a microphone, struck through
 const VOICE_DOWN_ICON = '<svg class="vd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
   '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M4 4l16 16"/></svg>';
+// Control Centre's glyphs (drawn in currentColor)
+const sv2 = (b, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
+const CC_GLYPH = {
+  wifi: '<svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.6l2.2-2.6a3.4 3.4 0 0 0-4.4 0zM3.7 6.6l1.3 1.6a4.7 4.7 0 0 1 6 0l1.3-1.6a6.8 6.8 0 0 0-8.6 0zM1.2 3.6l1.3 1.6a8.6 8.6 0 0 1 11 0l1.3-1.6A10.7 10.7 0 0 0 1.2 3.6z"/></svg>',
+  bt: sv2('<path d="M7 7l10 10-5 4V3l5 4L7 17"/>'),
+  hotspot: sv2('<path d="M8.5 15.5a5 5 0 1 1 7 0M5.6 18.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>'),
+  plane: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.5 15.5v-2l-8-5V3.6c0-.9-.7-1.6-1.5-1.6s-1.5.7-1.5 1.6v4.9l-8 5v2l8-2.5v5.5l-2 1.5V21l3.5-1 3.5 1v-1.5l-2-1.5V13z"/></svg>',
+  link: sv2('<path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/>', 2.4),
+  globe: sv2('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z"/>', 2.2),
+  lock: sv2('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/><rect x="9" y="11" width="6" height="5" rx="1" fill="currentColor"/><path d="M10.2 11V9.8a1.8 1.8 0 0 1 3.6 0V11"/>'),
+  torch: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 2.6h8c.4 0 .7.3.7.7v2.3l-2 3.2v12a1 1 0 0 1-1 1h-3.4a1 1 0 0 1-1-1v-12l-2-3.2V3.3c0-.4.3-.7.7-.7z"/></svg>',
+  stage: sv2('<rect x="8" y="5" width="13" height="14" rx="2"/><path d="M3.5 7v3M3.5 12v5"/>'),
+  mirror: sv2('<rect x="3" y="8" width="12" height="11" rx="2"/><path d="M8 5h11a2 2 0 0 1 2 2v8"/>'),
+  camera: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9.3 4.6h5.4c.5 0 .9.2 1.2.6l1 1.5h2.6A2.2 2.2 0 0 1 21.7 8.9v8.6a2.2 2.2 0 0 1-2.2 2.2h-15a2.2 2.2 0 0 1-2.2-2.2V8.9a2.2 2.2 0 0 1 2.2-2.2h2.6l1-1.5c.3-.4.7-.6 1.2-.6zM12 9a4 4 0 1 0 0 8a4 4 0 1 0 0-8z"/><circle cx="12" cy="13" r="2.4"/></svg>',
+  bellOff: sv2('<path d="M6 16.5V11a6 6 0 0 1 9.6-4.8M18 11v5.5l1.5 2H9M10 20.5a2 2 0 0 0 4 0M3.5 3.5l17 17"/>'),
+  updown: sv2('<path d="M2 5l3.5-3.5L9 5M2 9l3.5 3.5L9 9"/>', 1.6).replace('viewBox="0 0 24 24"', 'viewBox="0 0 11 14"'),
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  power: sv2('<path d="M12 3v8M7 6.2a7.5 7.5 0 1 0 10 0"/>', 2.2),
+  note: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3v12.5a3 3 0 1 1-2-2.8V7.3l-8 1.8v8.4a3 3 0 1 1-2-2.8V6.6z"/></svg>',
+  radio: sv2('<circle cx="12" cy="11" r="1.6" fill="currentColor"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/>'),
+};
+// the home widgets' pictures: a rain cloud, and a street map (drawn, not a real one)
+const WG_GLYPH = {
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffd60a"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="#ffd60a" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="#f5f5f7"><path d="M14.5 3.5a8.5 8.5 0 1 0 6 13.9A7 7 0 0 1 14.5 3.5z"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 16.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 16.5z"/><path d="M8 18.5l-1 2M12 18.5l-1 2M16 18.5l-1 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  map: '<svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice"><rect width="400" height="200" fill="#4a4a4e"/>' +
+    '<g fill="#2e2e31">' + [[10, 10, 70, 50], [95, 5, 60, 55], [170, 15, 80, 40], [265, 5, 55, 60], [335, 12, 60, 45], [20, 80, 55, 45], [90, 75, 70, 50], [180, 70, 50, 60], [245, 85, 70, 40], [330, 72, 60, 55],
+      [5, 145, 75, 50], [95, 140, 60, 55], [170, 150, 85, 45], [270, 140, 50, 55], [335, 145, 60, 50]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" transform="rotate(-8 ${x + w / 2} ${y + h / 2})"/>`).join('') + '</g>' +
+    '<path d="M-10 140L420 70M60 -10L120 210M230 -10L250 210M-10 60L420 20" stroke="#8e8e93" stroke-width="9" fill="none"/>' +
+    '<circle cx="200" cy="96" r="11" fill="#fff"/><circle cx="200" cy="96" r="7.5" fill="#0a84ff"/></svg>',
+};
 
 /** A home arrangement as the session sent it, kept to its shape: { phone: { id: slot }, tablet: { id: slot } }. */
 function cleanHome(h) {
@@ -89,7 +122,7 @@ class View {
     host.appendChild(root);
     parent.appendChild(host);
     this.focus = new Focus(os, this);
-    root.addEventListener('scroll', () => os.bump(), true);   // scroll position is part of the snapshot
+    root.addEventListener('scroll', (e) => { os.bump(); this.onScroll(e.target); }, true);   // scroll position is part of the snapshot
     root.addEventListener('pointermove', (e) => {
       if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) os.setInput('mouse');
       if (os.isConsole()) this.focus.hover(e.target);
@@ -150,7 +183,8 @@ class View {
       os.pan(g, { zoom: e.deltaY < 0 ? 1 : -1 });
     }, { passive: false });
   }
-  get info() { return { size: this.mode, key: this.key, portrait: this.portrait, console: this.os.isConsole() }; }
+  // width / height: the app's box (here the whole display; a Stage Manager window's box in stage.js infoOf)
+  get info() { const [width, height] = SIZE[this.key]; return { size: this.mode, key: this.key, portrait: this.portrait, console: this.os.isConsole(), width, height, window: false }; }
   /** draw the screen k times its size in its host (duo.js picks k from its size on screen); 1: as laid out */
   setScale(k) {
     if (k === this.scale) return;
@@ -162,9 +196,10 @@ class View {
   render() {
     const os = this.os, s = os.s, m = this.mode;
     const front = os.tplFront(m, this), behind = os.tplBehind(m);
-    const sb = s.app ? os.statusBarFor(s.app) : '';
+    const staged = os.stage.shown(this);                         // Stage Manager windows: the status bar is over the stage, not an app
+    const sb = s.app && !staged ? os.statusBarFor(s.app) : '';
     const off = s.hidden || os.activeKey !== this.key;           // not the display being looked at: animations hold still
-    const cls = `os-screen ${m}${this.portrait ? ' portrait' : ''}${s.locked ? ' locked' : ''}${s.app ? ' app-open' : ''}${sb ? ' sb-' + sb : ''}${s.cc ? ' cc-open' : ''}` +
+    const cls = `os-screen ${m}${this.portrait ? ' portrait' : ''}${s.locked ? ' locked' : ''}${s.app ? ' app-open' : ''}${staged ? ' staged' : ''}${sb ? ' sb-' + sb : ''}${s.cc ? ' cc-open' : ''}` +
       `${this._overlay ? ' in-call' : ''}${os.isConsole() ? ' console' : ' mk'} in-${s.input}${s.hidden && m === 'phone' ? ' peek' : ''}${off ? ' os-off' : ''}`;
     const sum = cls + '\n' + front + '\n' + behind;
     if (sum === this._sum) return false;                         // same screen as last time: nothing to patch
@@ -172,6 +207,7 @@ class View {
     this.root.className = cls;
     morphHTML(this.front, front);
     morphHTML(this.behind, behind);
+    this.navFix();
     this.root.querySelectorAll('[data-bottom]').forEach((el) => {
       if (el._h !== el.scrollHeight) { el.scrollTop = el.scrollHeight; el._h = el.scrollHeight; }
     });
@@ -183,6 +219,24 @@ class View {
       if (el && el !== this.focus.el) { this.focus.set(el, false); os.paintHints(this, this.focus); }
     }
     return true;
+  }
+  /** iOS nav bars: an app whose large title (.big-title) has scrolled away shows it inline in its nav bar instead
+   *  (.app.scrolled). The morph puts class and attribute back as the app drew them, so they are set again here. */
+  navFix() {
+    for (const app of this.front.querySelectorAll('.app-win .app')) {
+      const big = app.querySelector(':scope > .big-title'), t = app.querySelector(':scope > .nav .n-title');
+      if (big && t && !t.textContent.trim()) t.setAttribute('data-t', big.textContent.trim());
+      const sc = app.querySelector(':scope > .scroll');
+      if (big && sc && sc._scrolled) app.classList.add('scrolled');
+    }
+  }
+  /** a scroll in an app: past 30 px its large title folds into the nav bar; back at the top it opens again */
+  onScroll(el) {
+    if (!el || !el.matches || !el.matches('.app > .scroll') || !el.parentNode.querySelector(':scope > .nav')) return;   // no nav bar: the title stays
+    const was = !!el._scrolled, now = was ? el.scrollTop > 2 : el.scrollTop > 30;
+    if (now === was) return;
+    el._scrolled = now;
+    el.parentNode.classList.toggle('scrolled', now);
   }
   paintWallpaper(wp) {
     const o = this.mode === 'phone' ? 0 : 1;
@@ -232,7 +286,7 @@ class Blocks {
 export class PhoneOS {
   constructor(parent, opts = {}) {
     this.opts = opts; this.bridge = opts.bridge;
-    this.coreCss = shieldCss(CSS) + MOUNT_CSS;                      // the phone's CSS, kept out of mount-mode apps
+    this.coreCss = shieldCss(CSS + STAGE_CSS) + MOUNT_CSS;          // the phone's CSS, kept out of mount-mode apps
     if (!document.getElementById('whipos-css')) document.head.appendChild(Object.assign(document.createElement('style'), { id: 'whipos-css', textContent: this.coreCss }));
     this.themeStyle = document.getElementById('whipos-theme') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'whipos-theme' }));
     this.modStyle = document.getElementById('whipos-mods') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'whipos-mods' }));
@@ -241,6 +295,9 @@ export class PhoneOS {
       layout: opts.layout || 'auto', input: 'mouse', homePage: 0, touch: false, dnd: false,
       stack: [], hidden: false, toast: null, lastToast: '', notifs: [], origin: { x: 50, y: 50 },
       session: { number: '', name: '' }, clock: null, battery: 100, signal: 4,
+      // Control Centre: the screen's brightness (0.3-1, this page only) and the radios' switches (looks only: the
+      // phone has no radios to turn off)
+      bright: 1, night: false, net: { plane: false, cell: true, wifi: true, bt: true, hot: false, vpn: false, globe: false },
       // the home screen's arrangement ({ phone: { [appId]: slot }, tablet: {...} }), from the session (it is
       // the SIM's); drag: an app being dragged by the mouse; moving: an app being moved with keys / a pad
       home: { phone: {}, tablet: {} }, drag: null, moving: null,
@@ -264,6 +321,7 @@ export class PhoneOS {
       isConsole: () => this.isConsole(),
     };
     this.views = { phone: new View(this, 'phone', 'phone', parent), tablet: new View(this, 'tablet', 'tablet', parent), tabletP: new View(this, 'tabletP', 'tablet', parent) };
+    this.stage = new Stage(this, SIZE);                               // the tablet's windows (stage.js)
     this.themeCss = shieldCss(themeCSS(this.s.theme));
     this.themeStyle.textContent = this.themeCss;
     this.setWallpaper(opts.wallpaper || this.theme.wallpaper || DEFAULT_WALLPAPER, true);
@@ -344,14 +402,15 @@ export class PhoneOS {
       dismiss: (key) => os.dismiss(id, key),
       toast: (t) => os.toast(t),
       open: (app = id, args) => os.openApp(app, args),
-      close: () => { if (os.s.app === id) { os.goHome(); os.update(); } },
+      close: () => { if (os.stage.visible(id)) os.stage.remove(id, false); else if (os.s.app === id) { os.goHome(); os.update(); } },
       back: () => os.back(),
       /** raise the phone into view even if it is put away (an incoming call); false when done */
       attention: (on = true) => os.attention(id, on),
       /** the call's sound: 'ring' (ringing in: the SIM's ringtone, until told otherwise), 'back' (calling out: the line
        *  ringing at the other end) or null (quiet) */
       ring: (kind) => os.sounds.ring(kind || null),
-      fold: () => os.opts.onFold?.(),
+      // not from a Stage Manager window: a small window is not a reason to fold the tablet away
+      fold: () => { if (!os.stage.visible(id)) os.opts.onFold?.(); },
       /** the phone is held to this app (client/main.lua RunApp: a skill check game): no home, no folding, no other app */
       get forced() { return !!os.s.forced && os.s.forced.app === id; },
       /** a held app's answer: the phone lets go and Lua gets `result` (a table). Nothing when the phone is not held to it. */
@@ -360,7 +419,7 @@ export class PhoneOS {
       rumble: (ms = 150, strength = 0.6) => os.opts.onRumble?.(ms, strength),
       get session() { return os.s.session; },
       get console() { return os.isConsole(); },
-      get active() { return os.s.app === id; },
+      get active() { return os.s.app === id || os.stage.visible(id); },   // (a Stage Manager window that is not focused too)
       get visible() { return !os.s.hidden; },
       /** what the player sees: { visible, app (open app id or null), locked } */
       get presence() { return os.presence(); },
@@ -403,6 +462,7 @@ export class PhoneOS {
     // The home screen's arrangement comes with the SIM: another SIM, another arrangement (none: the default).
     this.s.home = cleanHome(sess.home);
     this.s.drag = null; this.s.moving = null;
+    this.stage.load(this.s.session);                                  // the tablet's windows are the SIM's too (stage.js)
     if (sess.settings) this.applySettings(sess.settings);
     // Emptied first (audit 16, CLI-1): the last SIM's or character's contacts showed until the new read landed —
     // and for good when it failed.
@@ -497,6 +557,9 @@ export class PhoneOS {
   setStatus(o = {}) {
     if (o.battery != null) this.s.battery = Math.max(0, Math.min(100, +o.battery));
     if (o.signal != null) this.s.signal = Math.max(0, Math.min(4, +o.signal));
+    // the home widgets' world: where the player is, and the weather there ({ place, temp, text, hi, lo, sky })
+    if (typeof o.place === 'string') this.s.place = o.place.slice(0, 40);
+    if (o.weather !== undefined) this.s.weather = o.weather && typeof o.weather === 'object' ? o.weather : null;
     // whip_voice (the sound of calls) not running: a screen over everything until it is (client/main.lua)
     if (o.voiceDown != null) { this.s.voiceDown = !!o.voiceDown; if (typeof o.voiceDownText === 'string') this.s.voiceDownText = o.voiceDownText; }
     this.update();
@@ -557,14 +620,15 @@ export class PhoneOS {
       const r = view.root.getBoundingClientRect(), b = (el.querySelector('.ico') || el).getBoundingClientRect();
       if (r.width) s.origin = { x: ((b.left + b.width / 2) - r.left) / r.width * 100, y: ((b.top + b.height / 2) - r.top) / r.height * 100 };
     } else s.origin = { x: 50, y: 60 };
-    if (s.app && s.app !== id) this.call(this.mods.get(s.app), 'close');
+    if (this.stage.on()) return this.stage.open(id, args);             // the tablet: a window on its stage (stage.js)
+    if (s.app && s.app !== id) { this.call(this.mods.get(s.app), 'close'); this.stage.drop(s.app); }
     s.locked = false; s.cc = false; s.app = id;
     s.moving = null;                                                  // an app being moved is put down where it is
     this.call(m, 'open', args || {});
     this.update();
     return true;
   }
-  goHome() { const s = this.s; if (s.forced) return; if (s.app) this.call(this.mods.get(s.app), 'close'); s.app = null; s.cc = false; }
+  goHome() { const s = this.s; if (s.forced) return; this.stage.home(); if (s.app) this.call(this.mods.get(s.app), 'close'); s.app = null; s.cc = false; }
   attention(id, on) { this.opts.onAttention?.(id, on); }
   /** any module showing an overlay (calls)? */
   overlayHtml(m, info) {
@@ -577,9 +641,11 @@ export class PhoneOS {
   route() { const m = this.mods.get(this.s.app); return m ? String(this.call(m, 'route') ?? '') : ''; }
   scopeFor(view) {
     const f = view.front, s = this.s;
-    const pick = (sel, name) => { const el = f.querySelector(sel); return el ? { el, name } : null; };
-    return pick('.sheet', 'sheet:' + (s.app || '')) || (s.cc && pick('.cc-panel', 'cc')) || pick('.overlay', 'overlay') ||
-      (s.locked && pick('.lock', 'lock')) || (s.app && pick('.app-win', 'app:' + s.app + ':' + this.route())) ||
+    // Stage Manager: the strip or a size menu when open; an app's own layers and the D-pad stay in the focused window
+    const win = this.stage.winEl(view), wf = win || f;
+    const pick = (sel, name, r = f) => { const el = r.querySelector(sel); return el ? { el, name } : null; };
+    return this.stage.scope(view) || pick('.alert', 'alert:' + (s.app || ''), wf) || pick('.asheet', 'asheet:' + (s.app || ''), wf) || pick('.sheet', 'sheet:' + (s.app || ''), wf) || (s.cc && pick('.cc-in', 'cc')) || pick('.overlay', 'overlay') ||
+      (s.locked && pick('.lock', 'lock')) || (s.app && pick(win ? '.sm-body' : '.app-win', 'app:' + s.app + ':' + this.route(), wf)) ||
       pick('.home', 'home:' + (s.homePage || 0));
   }
   back() {
@@ -599,7 +665,8 @@ export class PhoneOS {
     if (s.locked) return false;
     if (s.app) {
       const m = this.mods.get(s.app);
-      if (!(m && this.call(m, 'back') === true)) this.goHome();
+      // at the app's top level: home, or on the tablet's stage its window goes to the recent-apps strip
+      if (!(m && this.call(m, 'back') === true)) { if (this.stage.shown()) this.stage.remove(s.app, true); else this.goHome(); }
       this.update(); return true;
     }
     if (s.homePage) { s.homePage = 0; this.update(); return true; }
@@ -612,7 +679,7 @@ export class PhoneOS {
     const ov = this.overlays()[0];
     if (ov) return this.call(ov, 'backLabel') || null;
     if (s.locked) return 'Put away';
-    if (s.app) { const m = this.mods.get(s.app); return (m && this.call(m, 'backLabel')) || (this.route() ? 'Back' : 'Home'); }
+    if (s.app) { const m = this.mods.get(s.app); return (m && this.call(m, 'backLabel')) || (this.route() ? 'Back' : this.stage.shown() ? 'Minimise' : 'Home'); }
     return s.homePage ? 'Back' : 'Put away';
   }
 
@@ -630,6 +697,7 @@ export class PhoneOS {
     // no voice system: the phone can only be put away (B), nothing else (the screen over everything). A held app (a
     // skill check game) needs no voice: it plays on.
     if (s0.voiceDown && !s0.forced) { if (down && cmd === 'b') this.opts.onClose?.(); return true; }
+    if (this.stage.command(cmd, down)) return true;                    // the tablet's windows: LB / RB, Menu held (stage.js)
     if (s0.app && !s0.cc && !s0.locked && !this.overlays().some((m) => m.def.id !== s0.app)) {
       const m = this.mods.get(s0.app);
       if (m && typeof m.def.input === 'function' && this.call(m, 'input', cmd, down, info) === true) return true;
@@ -665,6 +733,7 @@ export class PhoneOS {
     const s = this.s;
     if (s.cc || s.locked || this.overlays().length) return null;
     if (!s.app) return this.pages(view.mode) > 1 ? 'Page' : null;
+    const st = this.stage.tabLabel(view); if (st) return st;
     const m = this.mods.get(s.app);
     return m && typeof m.def.tab === 'function' ? (this.call(m, 'tabLabel') || 'Tab') : null;
   }
@@ -692,13 +761,14 @@ export class PhoneOS {
     if (ov) return this.call(ov, 'x') || null;
     const b = s.stack.find((x) => x.st !== 'out' && x.tap);       // a capsule asking for the player (incoming call)
     if (b) return { label: b.tap.label || 'Open', banner: true, run: () => this.act('os:bopen', { id: String(b.id) }) };
-    if (s.app) { const m = this.mods.get(s.app); return (m && this.call(m, 'x')) || null; }
+    if (s.app) { const m = this.mods.get(s.app); return (m && this.call(m, 'x')) || this.stage.xAction(); }   // no X of its own: a window's size menu
     // on the home screen, the app with the highlight can be picked up and moved (not the dock's)
     const v = this.views[this.activeKey], f = v && v.focus.el, id = f && f.closest('.home') && f.dataset.app;
     if (id && !this.dockApps(v.mode).some((m) => m.def.id === id)) return { label: 'Move', run: () => this.startMove(id) };
     return { label: 'Control', run: () => { s.cc = true; } };
   }
-  nudge() {}   // [data-drag] up / down from the controller: nothing uses it now
+  /** [data-drag] up / down from the controller: a Control Centre slider steps a tenth */
+  nudge(k, d) { this.drag(k, this.sliderValue(k) + d); }
   glyph(c) { const g = GLYPHS[this.s.input]; return g ? `<i class="kg k-${this.s.input}">${esc(g[c])}</i>` : ''; }
   /** fills the button-hint bar and the home info line for a view (called by its focus engine) */
   paintHints(view, focus) {
@@ -799,7 +869,7 @@ export class PhoneOS {
     a = a.replace(/^os:/, '');
     const s = this.s;
     // held to one app: nothing that leaves it (home, the Control Centre, folding, another app, a capsule's tap)
-    if (s.forced && ['unlock', 'open', 'notif', 'bopen', 'home', 'cc', 'fold', 'hpage'].includes(a)) return;
+    if (s.forced && ['unlock', 'open', 'notif', 'bopen', 'home', 'cc', 'fold', 'hpage', 'lock', 'close', 'stage', 'stagemgr'].includes(a)) return;
     switch (a) {
       case 'noop': return;
       case 'unlock': s.locked = false; break;
@@ -822,7 +892,11 @@ export class PhoneOS {
         if (b && b.st !== 'out' && this.mods.has(b.app)) this.modAct(this.mods.get(b.app), d.a, { ...(b.data || {}) }, el, view);
         return;
       }
+      case 'stage': this.stage.act(d); return;
+      case 'stagemgr': this.stage.setEnabled(!!this.stage.off); return;
       case 'home':
+        // an app's own Home button in a Stage Manager window minimises that window, not the whole stage
+        if (!s.cc && el && el.closest('.sm-win') && this.stage.shown()) { this.stage.remove(el.closest('.sm-win').dataset.win, true); return; }
         if (s.cc) s.cc = false;
         else if (s.app) this.goHome();
         else if (s.locked) s.locked = false;
@@ -831,6 +905,15 @@ export class PhoneOS {
       case 'cc': s.cc = !s.cc; break;
       case 'cc-close': s.cc = false; break;
       case 'dnd': this.setSetting('dnd', !s.dnd); return;
+      case 'net': if (d.net in s.net) s.net = { ...s.net, [d.net]: !s.net[d.net] }; break;
+      case 'night': s.night = !s.night; break;
+      case 'lock': s.cc = false; this.goHome(); s.locked = true; break;
+      case 'close': s.cc = false; this.renderNow(); this.opts.onClose?.(); return;
+      case 'mute': {                                                  // Control Centre's bell: sound off, and back as it was
+        const v = this.sounds.prefs.soundVolume;
+        if (v > 0) { this._unmute = v; this.setSetting('soundVolume', 0); } else this.setSetting('soundVolume', this._unmute || 75);
+        return;
+      }
       case 'fold': s.cc = false; this.renderNow(); this.opts.onFold?.(); return;
       case 'cmd': this.command(d.c); return;
       case 'hpage': s.homePage = +d.page || 0; break;
@@ -861,7 +944,13 @@ export class PhoneOS {
     const modEl = el.closest('[data-mod]'), m = modEl && this.mods.get(modEl.dataset.mod);
     if (m) this.modAct(m, el.dataset.hold, { ...el.dataset, down: down ? '1' : '' }, el, null);
   }
-  drag() {}
+  /** a Control Centre slider dragged (or nudged by the pad): v is 0-1 from the bottom */
+  drag(k, v) {
+    v = Math.min(1, Math.max(0, +v || 0));
+    if (k === 'bright') { this.s.bright = Math.round((0.3 + v * 0.7) * 100) / 100; this.update(); }
+    else if (k === 'volume') this.setSetting('soundVolume', Math.round(v * 20) * 5);
+  }
+  sliderValue(k) { return k === 'bright' ? (this.s.bright - 0.3) / 0.7 : k === 'volume' ? (this.sounds.prefs.soundVolume ?? 75) / 100 : 0; }
   /** a data-pan element dragged or wheeled: its module's action (named by data-pan) with { dx, dy } or { zoom } */
   pan(el, d) {
     const modEl = el.closest('[data-mod]'), m = modEl && this.mods.get(modEl.dataset.mod);
@@ -881,6 +970,7 @@ export class PhoneOS {
       for (const k of keys) { if (this.views[k].render()) changed = true; this.views[k]._stale = false; }
       if (changed) for (const k of live) if (!keys.includes(k)) this.views[k]._stale = true;
       this.syncMounts();
+      this.stage.paint();
     } finally { this._rendering = false; }
     // presence: modules hear when the phone is put away / taken out, or an app opens or closes (after the render,
     // never during it)
@@ -900,9 +990,9 @@ export class PhoneOS {
   }
   clockText() {
     const c = this.s.clock;
-    if (c) return `${c.h % 12 || 12}:${pad2(c.m)}`;
+    if (c) return `${pad2(c.h)}:${pad2(c.m)}`;
     const d = new Date();
-    return `${d.getHours() % 12 || 12}:${pad2(d.getMinutes())}`;
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
   tplFront(m, view) {
     const s = this.s, info = view.info;
@@ -912,14 +1002,17 @@ export class PhoneOS {
       if (h) ovl += `<div class="overlay mod m-${mod.def.id}" data-k="ov-${mod.def.id}" data-mod="${mod.def.id}">${h}</div>`;
     }
     view._overlay = !!ovl;
+    const wo = `--ox:${s.origin.x.toFixed(1)}%;--oy:${s.origin.y.toFixed(1)}%`;
     return `${this.tplLock(m)}${this.tplHome(m)}` +
-      `<div class="app-win" style="--ox:${s.origin.x.toFixed(1)}%;--oy:${s.origin.y.toFixed(1)}%">${s.app ? this.tplApp(s.app, info) : ''}</div>` +
-      `${ovl}${this.tplSB(m)}${this.tplBanner()}${this.tplCC(m)}` +
+      (this.stage.shown(view) ? this.stage.tpl(view, wo) : `<div class="app-win" style="${wo}">${s.app ? this.tplApp(s.app, info) : ''}</div>`) +
+      `${ovl}${this.tplSB(m)}${this.tplBanner(m)}${this.tplCC(m)}` +
       `<div class="toast${s.toast ? ' show' : ''}">${esc(s.toast || s.lastToast)}</div>` +
       // held to one app: it draws its own button hints, and there is no home to go to
       (this.isConsole() && !s.forced ? '<div class="hints" data-nofocus></div>' : '') +
       (s.forced ? '' : `<div class="home-bar" data-act="os:home" aria-label="Home"></div>`) +
-      (this.theme.logo ? `<div class="boot${s.boot ? ' on' : ''}">${(this.theme.mark || whipLogo)('whip-logo', true)}</div>` : '') +
+      (this.theme.logo ? `<div class="boot${s.boot ? ' on' : ''}">${(this.theme.mark || whipLogo)('whip-logo', true)}<i class="boot-bar"><b></b></i></div>` : '') +
+      (s.night ? '<div class="nightshift"></div>' : '') +
+      (s.bright < 1 ? `<div class="dimmer" style="opacity:${((1 - s.bright) * 0.75).toFixed(2)}"></div>` : '') +
       (s.voiceDown && !s.forced ? `<div class="voice-down" data-k="voice-down" data-nofocus>${VOICE_DOWN_ICON}` +
         `<div class="vd-text">${esc(s.voiceDownText || 'Voice connection failed, is the voice resource started?')}</div></div>` : '') +
       (m === 'phone' ? '<div class="punch"></div>' : '');
@@ -943,11 +1036,12 @@ export class PhoneOS {
   syncMounts() {
     for (const m of this.mods.values()) {
       if (typeof m.def.mount !== 'function') continue;
-      if (this.s.app !== m.def.id) { if (m.root) this.unmountMod(m); continue; }
       const key = this.activeKey || m.mountKey || 'phone';           // while folding there is no display in use: stay put
-      const view = this.views[key], slot = view && view.front.querySelector(`[data-mount="${m.def.id}"]`);
+      const view = this.views[key], staged = this.stage.shown(view);  // Stage Manager: every window's app is live
+      if (!(staged ? this.stage.has(m.def.id) : this.s.app === m.def.id)) { if (m.root) this.unmountMod(m); continue; }
+      const slot = view && view.front.querySelector(`[data-mount="${m.def.id}"]`);
       if (!slot) continue;
-      const info = view.info;
+      const info = staged ? this.stage.infoFor(m.def.id, view) : view.info;
       if (!m.root) {
         const root = m.root = document.createElement('div');
         root.className = 'mount-root'; root.setAttribute('data-mount-root', m.def.id);
@@ -960,7 +1054,8 @@ export class PhoneOS {
       }
       const moved = m.root.parentNode !== slot;
       if (moved) slot.appendChild(m.root);
-      const changed = moved || m.mountKey !== key || m.mountInfo.console !== info.console;
+      // changed: moved to another display or window, another layout, or its box resized (a window: once a frame at most)
+      const changed = moved || m.mountKey !== key || m.mountInfo.console !== info.console || m.mountInfo.width !== info.width || m.mountInfo.height !== info.height;
       m.mountKey = key; m.mountInfo = info;
       this.hook(m, 'update', m.root, info, changed);
     }
@@ -991,22 +1086,32 @@ export class PhoneOS {
     if (typeof v === 'function') { try { v = v.call(m.def, m.ctx); } catch (e) { this.modError(m, 'statusBar', e, true); v = ''; } }
     return v === 'dark' || v === 'light' ? v : '';
   }
-  tplBehind() {
-    const c = this.s.clock, d = new Date();
-    return `<div class="lock-clock"><div class="lc-date">${d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div class="lc-time">${this.clockText()}</div></div>`;
+  tplBehind(m) {
+    const d = new Date();
+    return `<div class="lock-clock"><div class="lc-date">${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div><div class="lc-time">${this.clockText()}</div></div>`;
+  }
+  /** the status box: a rounded square, dotted along the top, with the signal's bars in it */
+  statusBox() {
+    const n = this.s.net.cell && !this.s.net.plane ? this.s.signal : 0;
+    const bars = [0, 1, 2, 3].map((i) => `<rect x="${10.4 + i * 3}" y="${20.5 - (2.6 + i * 2)}" width="1.8" height="${2.6 + i * 2}" rx=".6" fill="currentColor" stroke="none"${i < n ? '' : ' fill-opacity=".3"'}/>`).join('');
+    return `<svg class="sbox" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">` +
+      `<path d="M2.5 10v11.5a6 6 0 0 0 6 6h13a6 6 0 0 0 6-6V10"/><path d="M2.5 10a7.5 7.5 0 0 1 7.5-7.5h10a7.5 7.5 0 0 1 7.5 7.5" stroke-dasharray=".1 2.9"/>${bars}</svg>`;
   }
   tplSB(m) {
     const s = this.s, d = new Date();
-    const date = m === 'tablet' ? `<span class="sb-date">${d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : '';
-    return `<div class="sb"><div class="sb-l"><span>${this.clockText()}</span>${date}${s.dnd ? `<span style="width:13px;display:inline-block">${GLYPH.moon.replace('#fff', 'currentColor')}</span>` : ''}</div>` +
-      `<div class="sb-r" data-act="os:cc" aria-label="Control Centre"><span class="${s.signal ? '' : 'off'}">${GLYPH.signal}</span>${m === 'tablet' ? `<span class="pct">${s.battery}%</span>` : ''}<span class="bat">${GLYPH.battery(s.battery)}</span></div></div>`;
+    const date = m === 'tablet' ? `<span class="sb-date">${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>` : '';
+    const moon = s.dnd ? `<span class="sb-moon">${GLYPH.moon}</span>` : '';
+    // home: a column under the camera (the time, the status box); in an app: a row along the top
+    return `<div class="sb"><div class="sb-l"><span>${this.clockText()}</span>${date}${moon}</div>` +
+      `<div class="sb-r" data-act="os:cc" aria-label="Control Centre">${this.statusBox()}<span class="pct">${s.battery}%</span><span class="bat">${GLYPH.battery(s.battery)}</span></div></div>`;
   }
   tplLock() {
     const s = this.s;
     const notifs = s.notifs.map((n) => `<button class="notif" data-k="n${n.id}" data-act="os:notif" data-id="${n.id}" data-app="${esc(n.app)}">${this.bannerIcon(n)}` +
       `<div class="n-body"><div class="n-top"><span class="n-title">${esc(n.title)}</span><span>${kit.fmtWhen(n.time)}</span></div><div class="n-text">${esc(n.text)}</div></div></button>`).join('');
-    return `<div class="lock" data-act="os:unlock">${this.theme.logo ? (this.theme.mark || whipLogo)('lock-logo') : ''}<div class="notifs">${notifs}</div>` +
-      `<div class="lock-btns"><span></span><div class="unlock-hint">${this.isConsole() ? '' : s.touch ? 'Tap to unlock' : 'Click to unlock'}</div><span></span></div></div>`;
+    return `<div class="lock" data-act="os:unlock"><div class="nc"><div class="nc-h">Notification Center</div>` +
+      `${notifs ? `<div class="notifs">${notifs}</div>` : '<div class="nc-none">No Older Notifications</div>'}</div>` +
+      `<div class="unlock-hint">${this.isConsole() ? '' : s.touch ? 'Swipe up to open' : 'Click to open'}</div></div>`;
   }
   badgeFor(m) { const n = +(this.call(m, 'badge') || 0); return n > 0 ? `<b class="badge">${n > 99 ? '99+' : n}</b>` : ''; }
   icon(m, label = true, slot = null) {
@@ -1178,10 +1283,10 @@ export class PhoneOS {
       if (mod) grid += this.icon(mod, true, i);
       else grid += `<div class="slot${s.drag && s.drag.live && s.drag.over === i ? ' over' : ''}" data-slot="${i}"><i class="ico-ghost"></i><span>&#160;</span></div>`;
     }
-    const dots = n > 1 ? `<div class="dots">${Array.from({ length: n }, (_, i) => `<button class="${i === page ? 'on' : ''}" data-act="os:hpage" data-page="${i}"></button>`).join('')}</div>` : '';
+    const dots = n > 1 ? `<div class="dots">${Array.from({ length: n }, (_, i) => `<button class="${i === page ? 'on' : ''}" data-act="os:hpage" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}</div>` : '';
     const edges = s.drag && s.drag.live ? '<div class="hedge l" data-edge="-1" data-nofocus></div><div class="hedge r" data-edge="1" data-nofocus></div>' : '';
-    return `<div class="home${moving ? ' arranging' : ''}" data-k="h-${page}"><div class="grid">${grid}</div>${dots}${edges}` +
-      `${L.dock.length ? `<div class="dock">${L.dock.map((x) => this.icon(x, false)).join('')}</div>` : ''}</div>`;
+    return `<div class="home${moving ? ' arranging' : ''}" data-k="h-${page}">${this.tplWidgets(m)}<div class="grid">${grid}</div>${dots}${edges}` +
+      `${L.dock.length ? `<div class="dock">${L.dock.map((x) => this.icon(x, false)).join('')}</div>` : ''}<div class="sbtn" data-nofocus>${GLYPH.search}</div></div>`;
   }
   tplHomeConsole(m, apps) {
     const s = this.s, phone = m === 'phone';
@@ -1194,7 +1299,30 @@ export class PhoneOS {
     return `<div class="home chome" data-k="ch-${page}"><div class="ch-head"><div class="ch-title">Apps</div>${tabs}</div>` +
       `<div class="tiles">${ids.map((x) => this.tile(x)).join('')}</div><div class="ch-info"></div></div>`;
   }
-  /** notification stack: up to 3 capsules, oldest on top, newest arriving at the bottom (st: in -> on -> out) */
+  /** home widgets. Weather / place come from setStatus({ weather: { place, temp, text, hi, lo, sky }, place }) when the
+   *  game sends them; the rest is the phone's own (date, time, battery, the latest notifications). */
+  tplWidgets(m) {
+    const s = this.s, d = new Date(), w = s.weather || null;
+    const place = esc((w && w.place) || s.place || 'Los Santos');
+    const h = d.getHours(), sky = (w && w.sky) || (h >= 7 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : h >= 5 && h < 7 ? 'dusk' : 'night');
+    const deg = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? `${Math.round(+v)}°` : '--°');
+    // no weather from the game: the sky's own picture (sun / moon) in place of a temperature
+    const known = w && w.temp != null && Number.isFinite(+w.temp), skyG = sky === 'night' ? WG_GLYPH.moon : WG_GLYPH.sun;
+    const weather = `<div class="wg w-weather ${esc(sky)}"><div class="ww-p">${place}</div>${known ? `<div class="ww-t">${deg(w.temp)}</div>` : `<div class="ww-g">${skyG}</div>`}` +
+      `<div class="ww-b">${known ? WG_GLYPH.cloud : ''}<div>${esc((w && w.text) || (sky === 'night' ? 'Tonight' : 'Today'))}</div>${w && w.hi != null ? `<div>H:${deg(w.hi)} L:${deg(w.lo)}</div>` : ''}</div><label>Weather</label></div>`;
+    const cal = `<div class="wg white w-cal"><div class="wc-wd">${d.toLocaleDateString('en-US', { weekday: 'long' })}</div><div class="wc-n">${d.getDate()}</div>` +
+      `<div class="wc-e">No events today</div><label>Calendar</label></div>`;
+    if (m === 'phone') return `<div class="wgs" data-nofocus>${weather}${cal}</div>`;
+    const recent = s.notifs.slice(0, 3);
+    const notes = `<div class="wg white wide w-notes"><div class="wn-h"><span>Notifications</span><b>${s.notifs.length}</b></div>` +
+      (recent.length ? recent.map((n) => `<div class="wn-r"><i></i><span>${esc(n.title)}: ${esc(n.text)}</span></div>`).join('') : '<div class="wn-none">Nothing new</div>') +
+      '<label>Notifications</label></div>';
+    return `<div class="wgs w-l" data-nofocus><div class="wg wide w-map">${WG_GLYPH.map}<div class="wm-p">${place}</div><label>Maps</label></div>` +
+      `<div class="wg white w-bat">${GLYPH.battery(s.battery).replace('<svg', '<svg class="wb-i"')}<b>${s.battery}%</b><label>Batteries</label></div>` +
+      `<div class="wg white w-clock"><b>${this.clockText()}</b><label>Clock</label></div>${notes}</div>` +
+      `<div class="wgs w-r" data-nofocus>${weather}${cal}</div>`;
+  }
+  /** notification stack: up to 3 banners, oldest on top, newest arriving at the bottom (st: in -> on -> out) */
   tplBanner() {
     const vis = this.s.stack.filter((b) => b.st !== 'out');
     return this.s.stack.map((b) => {
@@ -1205,11 +1333,36 @@ export class PhoneOS {
     }).join('');
   }
   tplCC(m) {
-    const s = this.s, settings = this.mods.get('settings');
-    return `<div class="cc" data-act="os:cc-close"><div class="cc-panel" data-act="noop">` +
-      `<button class="cc-tile cc-wide2 c-purple${s.dnd ? ' on' : ''}" data-act="os:dnd" data-hint="Toggle">${GLYPH.moon}<span>Do Not Disturb</span></button>` +
-      (settings ? `<button class="cc-tile cc-wide2" data-act="os:open" data-app="settings" data-hint="Open">${appIcon('settings', settings.def.icon).replace('class="ico"', 'class="ico cc-ico"')}<span>Settings</span></button>` : '') +
-      `<button class="cc-tile cc-fold" data-act="os:fold">${GLYPH.fold}<span>${m === 'phone' ? 'Unfold to tablet' : 'Fold to phone'}</span></button>` +
+    const s = this.s, n = s.net, has = (id) => this.mods.has(id), muted = this.sounds.prefs.soundVolume === 0;
+    const mini = (k, c, glyph, label) => `<button class="cc-mini${n[k] ? ' on' : ''}" style="--c:${c}" data-act="os:net" data-net="${k}" data-hint="Toggle" aria-label="${label}">${glyph}</button>`;
+    const slider = (k, cls, glyph, label) => `<div class="cc-tile cc-slider ${cls}" data-drag="${k}" data-hint="${label}" aria-label="${label}">` +
+      `<div class="fill" style="height:${(this.sliderValue(k) * 100).toFixed(1)}%"></div>${glyph}</div>`;
+    const tile = (act, glyph, label, extra = '', on = false) => `<button class="cc-tile${on ? ' on' : ''}" data-act="${act}" ${extra} data-hint="${label}" aria-label="${label}">${glyph}</button>`;
+    const app = (id, glyph, label) => (has(id) ? tile('os:open', glyph, label, `data-app="${id}"`) : '<span class="cc-tile cc-ph"></span>');
+    // a row of app launchers: the installed ones of these, in this order
+    // the tablet gives up one launcher for the Stage Manager switch
+    const stageT = m === 'tablet' ? tile('os:stagemgr', CC_GLYPH.stage, this.stage.off ? 'Stage Manager off' : 'Stage Manager on', '', !this.stage.off) : '';
+    const launch = stageT + ['phone', 'messages', 'photos', 'bank', 'business', 'chode', 'velocity', 'rideme'].filter(has).slice(0, stageT ? 3 : 4)
+      .map((id) => { const md = this.mods.get(id); return `<button class="cc-tile" data-act="os:open" data-app="${id}" data-hint="Open" aria-label="${esc(md.def.name || id)}">${appIcon(id, md.def.icon).replace('class="ico"', 'class="ico cc-ico"')}</button>`; }).join('');
+    const carrier = n.plane ? 'Airplane Mode' : n.cell ? 'Los Santos Mobile 5G' : 'No Service';
+    return `<div class="cc" data-act="os:cc-close"><div class="cc-in" data-act="noop">` +
+      `<div class="cc-top"><span><span class="${n.cell && !n.plane ? '' : 'off'}">${GLYPH.signal}</span>${carrier}</span><span>${s.battery}%<span class="bat">${GLYPH.battery(s.battery)}</span></span></div>` +
+      `<div class="cc-panel"><div class="cc-acts">${has('settings') ? `<button data-act="os:open" data-app="settings" data-hint="Settings" aria-label="Settings">${I.plus}</button>` : '<span></span>'}` +
+      `<button data-act="os:close" data-hint="Put away" aria-label="Put the phone away">${CC_GLYPH.power}</button></div>` +
+      `<div class="cc-tile cc-quad">${mini('plane', '#ff9f0a', CC_GLYPH.plane, 'Airplane Mode')}${mini('hot', '#0a84ff', CC_GLYPH.hotspot, 'Personal Hotspot')}` +
+      `${mini('wifi', '#0a84ff', CC_GLYPH.wifi, 'Wi-Fi')}<div class="cc-4">${mini('cell', '#30d158', GLYPH.signal, 'Mobile Data')}${mini('bt', '#0a84ff', CC_GLYPH.bt, 'Bluetooth')}` +
+      `${mini('vpn', '#0a84ff', CC_GLYPH.link, 'VPN')}${mini('globe', '#0a84ff', CC_GLYPH.globe, 'Roaming')}</div></div>` +
+      slider('bright', 'b', I.sun, 'Brightness') + slider('volume', 'v', I.speaker, 'Volume') +
+      `<button class="cc-tile cc-wide2${s.dnd ? ' on' : ''}" data-act="os:dnd" data-hint="Toggle"><span class="cc-dot">${GLYPH.moon}</span><span>${s.dnd ? 'Do Not Disturb' : 'Focus'}${s.dnd ? '<small>On</small>' : ''}</span><span class="cc-sel">${CC_GLYPH.updown}</span></button>` +
+      tile('os:lock', CC_GLYPH.lock, 'Lock') + app('flashlight', CC_GLYPH.torch, 'Flashlight') +
+      tile('os:fold', CC_GLYPH.mirror, m === 'phone' ? 'Unfold' : 'Fold') +
+      (has('settings') ? tile('os:open', appIcon('settings', this.mods.get('settings').def.icon).replace('class="ico"', 'class="ico cc-ico"'), 'Settings', 'data-app="settings"') : '<span class="cc-tile cc-ph"></span>') +
+      tile('os:mute', muted ? CC_GLYPH.bellOff : I.bell, muted ? 'Sound off' : 'Sound on', '', muted) + app('camera', CC_GLYPH.camera, 'Camera') +
+      launch +
+      `<button class="cc-tile cc-wide2${s.night ? ' on' : ''}" data-act="os:night" data-hint="Toggle"><span class="cc-dot">${I.sun}</span><span>Night Shift<small>${s.night ? 'On' : 'Off'}</small></span></button>` +
+      `<div class="cc-tile cc-wide2 cc-np" data-nofocus><span>Not Playing<small>Music</small></span>${CC_GLYPH.play}</div>` +
+      `</div><div class="cc-col"><div class="cc-time">${this.clockText()}</div>${this.statusBox()}` +
+      `<div class="cc-pill music"><i class="on">${I.heartF}</i><i>${CC_GLYPH.note}</i><i>${CC_GLYPH.radio}</i></div></div>` +
       `</div></div>`;
   }
 }

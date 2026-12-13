@@ -4,6 +4,37 @@ Config = {}
 -- reaches only players who have not bound the key yet.
 Config.OpenKey = 'F3'
 
+-- How the phone is shown. 'nui': the screen overlay (the 3D Duo in the corner of the screen), as it has always been.
+-- 'prop': the Duo is a real phone in the character's hand and its screen is drawn on it (plan 015). Until that is
+-- finished and tested, keep 'nui'.
+Config.PhoneMode = 'nui'
+
+-- PROP MODE ONLY. The camera while the phone has focus: over the right shoulder, looking at the screen in use, zoomed
+-- so the screen fills `fill` of the picture's height. back / side / up: metres from the head, behind it, to its right,
+-- above it. `seat` is used in a vehicle (a passenger: a driver gets no focus). Tune by eye in game.
+Config.PropCam = {
+    phone  = { back = 0.30, side = 0.16, up = 0.10, fill = 0.55 },
+    tablet = { back = 0.34, side = 0.18, up = 0.12, fill = 0.55 },
+    seat   = { back = 0.08, side = 0.14, up = 0.06, fill = 0.50 },
+}
+
+-- PROP MODE ONLY. The phone's own clips (plan 015 phase 3: stream_enhanced/nerp_duo_anims.ycd, made in
+-- tools/prop/anims.blend): taking it out, holding it shut or open, the left hand opening and shutting the lid, typing,
+-- at the ear, putting it away. unfold / fold: the share of each clip (0..1) over which the hinge turns, which must match
+-- the clips (tools/prop/export_anims.py prints them after a rebuild). false: the stock pose below instead.
+Config.PropAnims = {
+    dict = 'nerp_duo_anims',
+    unfold = { from = 0.25, to = 0.8 },
+    fold = { from = 0.2, to = 0.75 },
+}
+
+-- PROP MODE ONLY. The stock pose the hands hold the phone in when the phone's own clips are off (Config.PropAnims =
+-- false) or not loaded (a client that has not rejoined since they were added). Config.Emotes is the overlay's.
+Config.PropPose = {
+    phone  = { dict = 'cellphone@', clip = 'cellphone_text_read_base' },
+    tablet = { dict = 'cellphone@', clip = 'cellphone_text_read_base' },
+}
+
 -- Answer / decline a call ringing in, with the phone out or put away. Players can rebind them too ("Phone: answer a
 -- call", "Phone: decline a call"). A new default reaches only players who have not bound the key yet.
 Config.AnswerKey = 'Y'

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>whip_phone screen</title>
+<!-- The page drawn on the phone in the character's hand (Config.PhoneMode 'prop', plan 015): a browser (DUI, made by
+     client/prop.lua) whose picture replaces the Duo prop's screen textures. Only the OS layer: the prop itself is the
+     phone, so there is no 3D Duo here. 2048 x 2600 px, laid out as the atlas (core/atlas.js). Black where nothing is
+     drawn: a screen that is off. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; }
+  #os-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .no-route { position: fixed; left: 40px; top: 40px; width: 700px; z-index: 2147483647; font: 600 34px/1.3 system-ui, sans-serif;
+    color: #ff6b6b; background: #200; padding: 24px; border-radius: 18px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+<!-- whip_core's page tools: tools and tests read and press this page by its words, and its errors are kept for them
+     (whip_core's js/page-tools.js; lib/satellite.lua passes the asks in). -->
+<script src="https://cfx-nui-whip_core/html/js/page-tools.js"></script>
+<script>
+  // A DUI has no console anyone can read: its errors (a module that fails to load included) go to Lua
+  // (client/prop_input.lua 'screenError'), so a page that does not paint says why in the log.
+  (function () {
+    var res = (new URLSearchParams(location.search).get('res') || 'whip_phone').replace(/[^\w-]/g, '');
+    var post = function (msg) {
+      try {
+        fetch('https://' + res + '/screenError', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+          body: JSON.stringify({ msg: String(msg).slice(0, 300) }) }).catch(function () {});
+      } catch (e) { /* nothing to tell it to */ }
+    };
+    addEventListener('error', function (e) {
+      var t = e.target;
+      if (t && t !== window && (t.src || t.href)) return post('failed to load ' + (t.src || t.href));
+      post((e.message || 'error') + ' @ ' + (e.filename || '?') + ':' + (e.lineno || 0));
+    }, true);
+    addEventListener('unhandledrejection', function (e) {
+      var r = e.reason;
+      post('unhandled: ' + ((r && (r.stack || r.message)) || r));
+    });
+  })();
+</script>
+</head>
+<body>
+<div id="os-layer"></div>
+<script type="module">
+import { bootScreen } from './core/screen_main.js';
+window.whipPhone = bootScreen();
+</script>
+</body>
+</html>

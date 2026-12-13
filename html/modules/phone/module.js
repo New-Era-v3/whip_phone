@@ -11,6 +11,23 @@
   const TABS = [['recents', 'Recents', I.recent], ['contacts', 'Contacts', I.person], ['keypad', 'Keypad', I.keypad]];
   const ENDED = { ended: 'Call ended', declined: 'Declined', busy: 'Busy', unavailable: 'Unavailable', missed: 'No answer', failed: 'Call failed' };
   const CALL_KEY = 'call';                                   // the incoming-call capsule's notify key
+  /** FLUID LAYOUT (plan 015 phase 6), the same in each built-in app: `.fl` holds a list pane (.fl-s) and a detail pane
+   *  (.fl-m). A box 680px or wider shows both; a narrower one shows the list (.fl-l) or the detail (.fl-d). Sheets in a
+   *  narrow box are bottom sheets whatever the display (the core's tablet card is 500px wide).
+   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
+  const FL_CSS = (id) => `
+.fl{display:flex;flex:1;min-height:0}
+.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.fl-d>.fl-s,.fl-l>.fl-m{display:none}
+.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
+@container app (min-width:680px){
+.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
+.fl>.fl-m{display:flex;animation:none}
+}
+@container app (max-width:539px){
+.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
+}
+`;
   let ticker = null, clearer = null;
 
   const digits = K.digits;
@@ -233,12 +250,12 @@
   }
   function keypad(app) {
     const s = app.state;
-    return `<div class="keypad"><input class="kp-num" data-bind="num" data-enter="dialPad" value="${K.esc(K.fmtNumber(s.num))}" placeholder=" " inputmode="tel" autocomplete="off" spellcheck="false">` +
+    return `<div class="keypad" data-scroll><input class="kp-num" data-bind="num" data-enter="dialPad" value="${K.esc(K.fmtNumber(s.num))}" placeholder=" " inputmode="tel" autocomplete="off" spellcheck="false">` +
       (s.num && app.contacts.find(s.num) ? `<div class="kp-who">${K.esc(app.contacts.name(s.num))}</div>` : '<div class="kp-who">&#160;</div>') +
       `<div class="kp-grid">${KEYS.map(([k, l]) => `<button class="kp-key" data-act="key" data-key="${k}"><b>${k}</b><span>${l || '&#160;'}</span></button>`).join('')}</div>` +
       `<div class="kp-row"><span></span><button class="kp-call" data-act="dialPad" data-hint="Call">${GLYPH}</button><button class="kp-del" data-act="del" data-hint="Delete">${s.num ? I.del : ''}</button></div></div>`;
   }
-  function contactScreen(app, number, inSplit) {
+  function contactScreen(app, number) {
     const c = app.contacts.find(number), name = c ? c.name : K.fmtNumber(number), hasMsg = app.modules().some((m) => m.id === 'messages');
     const blocked = app.blocks.has(number);
     const act = (icon, label, a, d = {}) => `<button class="ct-act" data-act="${a}" ${K.data(d)} data-hint="${K.esc(label)}"><i>${icon}</i>${K.esc(label)}</button>`;
@@ -253,9 +270,11 @@
       K.list([K.row({ label: 'mobile', sub: K.fmtNumber(number), act: 'dial', d: { number }, chev: false, hint: 'Call' })], { inset: 14 }) +
       (blocked ? '<div class="list-f">You blocked this number: its texts and calls don\'t reach this SIM.</div>' : '') +
       (lower.length ? K.list(lower, { inset: 14 }) : '');
-    if (inSplit) return K.scroll(body);
-    return K.screen('ct-' + number, K.nav({ back: app.state.tab === 'recents' ? 'Recents' : 'Contacts', act: 'closeContact' }) + K.scroll(body) + blockSheet(app), { slide: true });
+    return K.nav({ back: app.state.tab === 'recents' ? 'Recents' : 'Contacts', act: 'closeContact' }) + K.scroll(body);
   }
+  /** FLUID (plan 015 phase 6): one layout for every box. The list pane and the detail pane are both drawn; the app's
+   *  own width (container query, see FL_CSS) shows them side by side, or one at a time with `detail` picking which. */
+  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
   function editScreen(app) {
     const e = app.state.edit;
     const nav = K.nav({ back: 'Cancel', act: 'cancelEdit', title: e.id != null ? 'Edit contact' : 'New contact', right: `<button class="nb-t" data-act="saveContact" data-hint="Save">Save</button>` });
@@ -266,35 +285,43 @@
 
   WhipPhone.module({
     id: 'phone', name: 'Phone', version: '1.0.0', order: 10, dock: true, icon: GLYPH,
-    css: `
-/* ---------- phone: keypad ---------- */
-.keypad{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:center;gap:8px}
-.kp-num{font-size:34px;font-weight:500;height:46px;letter-spacing:1px;font-variant-numeric:tabular-nums;text-align:center;width:100%;caret-color:var(--accent)}
-.kp-who{font-size:14px;color:var(--accent);height:18px;margin-top:-4px}
-.kp-grid{display:grid;grid-template-columns:repeat(3,72px);gap:12px 26px}
-.kp-key{width:72px;height:72px;border-radius:50%;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center}
-.kp-key b{font-size:30px;font-weight:500;line-height:1}
+    css: FL_CSS('phone') + `
+/* the segmented control is the wide layout's; the tab bar the narrow one's (and not over a number's page) */
+.ph-seg{display:none}
+.app.ph-ct>.tabbar{display:none}
+@container app (min-width:680px){
+.ph-seg{display:block;margin-top:4px}
+.app>.tabbar{display:none}
+.fl-m>.nav:has(>.back[data-act="closeContact"]){display:none}
+}
+/* ---------- phone: keypad: the keys (--k) size to the box's height, and it scrolls when even the smallest won't fit */
+.ph-main{flex:1;display:flex;flex-direction:column;min-height:0}
+.keypad{--k:clamp(44px,calc((100cqh - 250px) / 5.4),80px);display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;gap:8px;
+  padding:6px 0 calc(var(--bot) + 72px)}
+.keypad>:first-child{margin-top:auto}
+.keypad>:last-child{margin-bottom:auto}
+@container app (min-width:680px){.keypad{--k:clamp(44px,calc((100cqh - 190px) / 5.4),80px);padding-bottom:var(--safe-bottom)}}
+.kp-num{font-size:calc(var(--k) * .46);font-weight:500;height:calc(var(--k) * .62);letter-spacing:1px;font-variant-numeric:tabular-nums;text-align:center;width:100%;caret-color:var(--accent);flex:none}
+.kp-who{font-size:14px;color:var(--accent);height:18px;margin-top:-4px;flex:none}
+.kp-grid,.kp-row{display:grid;grid-template-columns:repeat(3,var(--k));gap:calc(var(--k) * .17) calc(var(--k) * .4);flex:none}
+.kp-key{width:var(--k);height:var(--k);border-radius:50%;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:background-color .15s}
+.kp-key b{font-size:calc(var(--k) * .42);font-weight:400;line-height:1}
 .kp-key span{font-size:9.5px;font-weight:700;letter-spacing:2px;color:var(--text2)}
 .kp-key:active{background:var(--fill2)}
-.kp-call{width:72px;height:72px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;margin-top:6px}
-.kp-call svg{width:30px;height:30px}
-.kp-row{display:grid;grid-template-columns:repeat(3,72px);gap:0 26px;align-items:center;justify-items:center}
+.kp-call{width:var(--k);height:var(--k);border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;margin-top:6px;transition:transform .12s var(--ease)}
+.kp-call:active{transform:scale(.94)}
+.kp-call svg{width:42%;height:42%}
+.kp-row{row-gap:0;align-items:center;justify-items:center}
 .kp-del{width:44px;height:44px;color:var(--text2);display:grid;place-items:center}
 .kp-del svg{width:28px;height:22px}
-.phone .keypad{gap:6px;justify-content:flex-start;padding-top:6px}
-.phone .kp-num{font-size:30px;height:40px}
-.phone .kp-grid,.phone .kp-row{grid-template-columns:repeat(3,64px);gap:9px 24px}
-.phone .kp-key,.phone .kp-call{width:64px;height:64px}
-.phone .kp-key b{font-size:27px}
-.tablet .kp-grid,.tablet .kp-row{grid-template-columns:repeat(3,80px);gap:14px 34px}
-.tablet .kp-key,.tablet .kp-call{width:80px;height:80px}
-.tablet .kp-row{gap:0 34px}
 /* ---------- phone: contact ---------- */
 .ct-head{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 20px 18px;text-align:center}
-.ct-head b{font-size:24px;font-weight:700;margin-top:6px}
+.ct-head b{font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:6px}
 .ct-head span{font-size:15px;color:var(--text2)}
-.ct-acts{display:flex;justify-content:center;gap:12px;padding:0 16px 22px}
-.ct-act{flex:1;max-width:110px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:12px;background:var(--bg2);font-size:12.5px;font-weight:600;color:var(--accent)}
+.ct-acts{display:flex;justify-content:center;gap:10px;padding:0 16px 22px}
+.ct-act{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;border-radius:18px;background:var(--bg2);font-size:12.5px;font-weight:600;color:var(--accent);
+  transition:transform .12s var(--ease),background-color .15s}
+.ct-act:active{transform:scale(.96);background:var(--bg3)}
 .ct-act i{width:24px;height:24px}
 .ct-act i svg{width:100%;height:100%}
 .nb-t{color:var(--accent);font-size:16px;font-weight:700;padding:6px 6px}
@@ -307,33 +334,33 @@
 .rc+.rc::before{content:'';position:absolute;top:0;left:var(--inset,56px);right:0;border-top:.5px solid var(--sep);z-index:1}
 .rc-i{width:42px;align-self:stretch;display:grid;place-items:center;color:var(--accent);flex:none}
 .rc-i svg{width:22px;height:22px}
-.m-phone .side .seg{margin-top:4px}
-.ph-main{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
-/* ---------- phone: call screen ---------- */
-.call{position:absolute;inset:0;background:linear-gradient(180deg,#2c3a4f,#121722);color:#fff;display:flex;flex-direction:column;align-items:center;
+/* ---------- phone: call screen (drawn over the whole display by the OS, not in a window: it sizes by the display) */
+.call{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,#3a4a63 0%,#1a2130 55%,#0b0e15 100%);color:#fff;display:flex;flex-direction:column;align-items:center;
   padding-top:calc(var(--sb-h) + 30px);animation:fade .3s both}
 .call .av{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
-.call .c-name{font-size:30px;font-weight:500;margin-top:14px;text-align:center;padding:0 20px}
+.call .c-name{font-family:var(--font-display);font-size:32px;font-weight:600;letter-spacing:-.02em;margin-top:14px;text-align:center;padding:0 20px}
 .call .c-num{font-size:15px;opacity:.6;margin-top:2px}
-.call .c-state{font-size:16px;opacity:.75;margin-top:4px;font-variant-numeric:tabular-nums}
+.call .c-state{font-size:17px;opacity:.75;margin-top:4px;font-variant-numeric:tabular-nums}
 .call .c-dtmf{font-size:22px;letter-spacing:2px;min-height:28px;margin-top:10px;font-variant-numeric:tabular-nums}
 .call .c-grid{display:grid;grid-template-columns:repeat(3,72px);gap:22px 30px;margin-top:auto}
-.call .c-btn{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px}
-.call .c-btn i{width:72px;height:72px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center}
+.call .c-btn{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:500}
+.call .c-btn i,.call .c-pad .kp-key,.call .c-hide{background-color:var(--g-bg);background-image:var(--g-spec);box-shadow:var(--g-sh);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.call .c-btn i{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;transition:background-color .2s,color .2s}
 .call .c-btn.on i{background:#fff;color:rgb(10,12,18)}
 .call .c-btn svg{width:28px;height:28px}
-.call .c-end{width:72px;height:72px;border-radius:50%;background:#f87171;display:grid;place-items:center;margin:26px 0 calc(var(--bot) + 30px)}
+.call .c-end{width:72px;height:72px;border-radius:50%;background:var(--red);display:grid;place-items:center;margin:26px 0 calc(var(--bot) + 30px);transition:transform .12s var(--ease)}
+.call .c-end:active,.call .c-inc i:active{transform:scale(.94)}
 .call .c-end svg{width:32px;height:32px;transform:rotate(135deg)}
 .call .c-inc{display:flex;gap:90px;margin:auto 0 calc(var(--bot) + 40px)}
 .call .c-inc button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;font-weight:600}
-.call .c-inc i{width:72px;height:72px;border-radius:50%;display:grid;place-items:center}
+.call .c-inc i{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;transition:transform .12s var(--ease)}
 .call .c-inc i svg{width:32px;height:32px}
-.call .c-ans i{background:#4ade80}
-.call .c-dec i{background:#f87171}
+.call .c-ans i{background:var(--green)}
+.call .c-dec i{background:var(--red)}
 .call .c-dec i svg{transform:rotate(135deg)}
-.call .c-pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px 24px;margin-top:auto}
-.call .c-pad .kp-key{width:64px;height:64px;background:rgba(255,255,255,.16)}
-.call .c-hide{position:absolute;left:16px;top:calc(var(--sb-h) + 4px);width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.12);
+.call .c-pad{--k:64px;display:grid;grid-template-columns:repeat(3,64px);gap:10px 24px;margin-top:auto}
+.call .c-pad .kp-key{width:64px;height:64px}
+.call .c-hide{position:absolute;left:16px;top:calc(var(--sb-h) + 4px);width:44px;height:44px;border-radius:50%;
   display:grid;place-items:center;color:#fff}
 .call .c-hide svg{width:18px;height:18px;transform:rotate(90deg)}
 .call.ended .c-state{color:#f87171;opacity:1}
@@ -391,20 +418,19 @@
     badge: (app) => missed(app.state),
     info(app) { const n = missed(app.state); return n ? `${n} missed call${n > 1 ? 's' : ''}` : app.state.call ? 'On a call' : 'No missed calls'; },
 
-    render(app, v) {
+    // Narrow box: the tab bar picks Recents, Contacts or the keypad (a number's page over them). Wide box: the list on
+    // the left (Recents / Contacts by the segmented control), the keypad or the number's page on the right.
+    render(app) {
       const s = app.state;
       if (s.edit) return editScreen(app);
-      if (v.size === 'tablet') {
-        const side = K.title('Phone') + K.seg([['recents', 'Recents'], ['contacts', 'Contacts']], s.tab === 'contacts' ? 'contacts' : 'recents', 'tabSeg') +
-          K.scroll(s.tab === 'contacts' ? contactsList(app) : recentsList(app));
-        const main = s.contact ? contactScreen(app, s.contact, true) : `<div class="ph-main">${keypad(app)}</div>`;
-        return K.screen('tab', `${K.nav({ right: K.navBtn(I.plus, 'newContact', {}, 'New contact') })}${K.split(side, main, s.contact ? 'c' + s.contact : 'pad')}${blockSheet(app)}`);
-      }
-      if (s.contact) return contactScreen(app, s.contact, false);
-      const title = { recents: 'Recents', contacts: 'Contacts', keypad: '' }[s.tab];
-      const body = s.tab === 'keypad' ? keypad(app) : K.scroll(s.tab === 'contacts' ? contactsList(app) : recentsList(app));
-      const nav = s.tab === 'contacts' ? K.nav({ right: K.navBtn(I.plus, 'newContact', {}, 'New contact') }) : '';
-      return K.screen('t-' + s.tab, `${nav}${title ? K.title(title) : ''}${body}${K.tabs(TABS.map(([v1, l, ic]) => [v1, l, ic, v1 === 'recents' ? missed(s) : 0]), s.tab, 'setTab')}`);
+      const list = s.tab === 'contacts' ? 'contacts' : 'recents';
+      const side = K.nav({ right: K.navBtn(I.plus, 'newContact', {}, 'New contact') }) + K.title(list === 'contacts' ? 'Contacts' : 'Recents') +
+        `<div class="ph-seg">${K.seg([['recents', 'Recents'], ['contacts', 'Contacts']], list, 'tabSeg')}</div>` +
+        K.scroll(list === 'contacts' ? contactsList(app) : recentsList(app));
+      const main = s.contact ? contactScreen(app, s.contact) : `<div class="ph-main">${keypad(app)}</div>`;
+      const tabs = K.tabs(TABS.map(([v1, l, ic]) => [v1, l, ic, v1 === 'recents' ? missed(s) : 0]), s.tab, 'setTab');
+      return K.screen('ph', fl(side, main, s.contact ? 'c' + s.contact : 'pad', !!s.contact || s.tab === 'keypad') + tabs + blockSheet(app),
+        { cls: s.contact ? 'ph-ct' : '' });
     },
 
     /** the phone was put away / taken out, or an app opened / closed: move a ringing call between capsule and full screen */

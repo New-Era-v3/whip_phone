@@ -11,6 +11,23 @@
   const STEPS = [-10, -1, 1, 10];
   const dot = (on) => `<i class="bz-dot${on ? ' on' : ''}"></i>`;
   const tick = `<span class="bz-tick">${I.check}</span>`;
+  /** FLUID LAYOUT (plan 015 phase 6): the same `.fl` panes as the Phone app's (see its FL_CSS). A box 680px or wider
+   *  shows the jobs beside the open one; a narrower one shows one of them.
+   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
+  const FL_CSS = (id) => `
+.fl{display:flex;flex:1;min-height:0}
+.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.fl-d>.fl-s,.fl-l>.fl-m{display:none}
+.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
+@container app (min-width:680px){
+.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
+.fl>.fl-m{display:flex;animation:none}
+}
+@container app (max-width:539px){
+.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
+}
+`;
+  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
 
   // ---------------------------------------------------------------- data
   /** LIVE ONLY WHILE IT IS SEEN (audit 9, NEW-3, as the Bank app): reading the jobs watches them only while this app
@@ -102,9 +119,9 @@
       value: dot(j.onDuty), html: true, act: 'view', d: { id: j.id }, sel: sel === j.id, hint: 'Open' }));
     return K.title('Business') + K.scroll(offersList + K.list(rows, { inset: 58 }));
   }
-  function job(app, id, withBack) {
+  function job(app, id) {
     const s = app.state, d = s.detail[id], j = (d && d.job) || s.jobs.find((x) => x.id === id);
-    const nav = K.nav({ back: withBack ? 'Business' : null, act: 'closeJob', title: '' });
+    const nav = K.nav({ back: 'Business', act: 'closeJob', title: '' });
     if (!d || d.error || !j) return nav + K.empty({ title: d && d.error ? d.error : 'Loading…' });
     const duty = j.onDuty
       ? `<button class="bz-duty on" data-act="clockOff" data-hint="Clock off">${dot(true)}<span><b>On duty</b><small>Tap to clock off</small></span></button>`
@@ -240,12 +257,15 @@
 
   WhipPhone.module({
     id: 'business', name: 'Business', version: '1.0.0', order: 35, icon: GLYPH,
-    css: `
+    css: FL_CSS('business') + `
+@container app (min-width:680px){.fl-m>.nav:has(>.back[data-act="closeJob"]){display:none}}
 .bz-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:2px 20px 18px}
-.bz-head b{font-size:22px;font-weight:700}
-.bz-head span{font-size:14px;color:var(--text2)}
+.bz-head b{font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:-.02em}
+.bz-head span{font-size:15px;color:var(--text2)}
 .bz-head .av{margin-bottom:6px}
-.bz-duty{display:flex;align-items:center;gap:14px;width:calc(100% - 32px);margin:0 16px 22px;padding:14px 16px;border-radius:14px;background:var(--bg2);text-align:left}
+.bz-duty{display:flex;align-items:center;gap:14px;width:calc(100% - 32px);margin:0 16px 22px;padding:16px 18px;border-radius:var(--r-card);background:var(--bg2);text-align:left;
+  transition:transform .12s var(--ease),background-color .25s}
+button.bz-duty:active{transform:scale(.98)}
 .bz-duty b{display:block;font-size:17px;font-weight:700}
 .bz-duty small{display:block;font-size:13px;color:var(--text2);margin-top:1px}
 .bz-duty .bz-dot{width:12px;height:12px}
@@ -257,7 +277,7 @@
 .bz-tick{color:var(--accent);width:18px;display:inline-block}
 .bz-tick svg{width:18px;height:18px}
 .bz-chips{display:flex;gap:8px;padding:0 16px 22px;margin-top:-12px}
-.bz-chip{flex:1;height:32px;border-radius:16px;background:var(--fill);font-size:14px;font-weight:600;color:var(--accent);text-align:center;font-variant-numeric:tabular-nums}
+.bz-chip{flex:1;height:34px;border-radius:999px;background:var(--fill);font-size:14px;font-weight:600;color:var(--accent);text-align:center;font-variant-numeric:tabular-nums}
 .bz-go{padding:0 16px 22px}
 .bz-f{margin-top:-4px}
 .bz-p{font-size:14.5px;color:var(--text2);line-height:1.4;margin:0 2px 16px}
@@ -326,15 +346,11 @@
     },
     badge: (app) => app.state.offers.length,
 
-    render(app, v) {
-      const s = app.state, sh = sheet(app);
-      if (v.size === 'tablet') {
-        const main = s.page ? page(app) : s.open ? job(app, s.open, false) : K.empty({ icon: GLYPH, title: s.jobs.length ? 'Pick a job' : 'Business' });
-        return K.screen('split', K.split(home(app, s.open), main, `bz-${s.open || 'none'}-${s.page || ''}`) + sh);
-      }
-      if (s.page) return K.screen(`p-${s.page}-${s.open || ''}`, page(app) + sh, { slide: true });
-      if (s.open) return K.screen('j-' + s.open, job(app, s.open, true) + sh, { slide: true });
-      return K.screen('home', home(app, null) + sh);   // (an offer's sheet opens over the list)
+    render(app) {
+      const s = app.state;
+      const main = s.page ? page(app) : s.open ? job(app, s.open) : K.empty({ icon: GLYPH, title: s.jobs.length ? 'Pick a job' : 'Business' });
+      // (an offer's sheet opens over the list)
+      return K.screen('bz', fl(home(app, s.open), main, `bz-${s.open || 'none'}-${s.page || ''}`, !!(s.page || s.open)) + sheet(app));
     },
 
     actions: {

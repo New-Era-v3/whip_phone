@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>whip_phone pocket toasts (preview)</title>
+<!-- Browser preview of the pocket toasts (core/toast.js, plan 015 phase 4): the NUI page's HUD toasts over a stand-in
+     game picture. Not loaded by the game (html/dev is not in files {}). Serve the resources folder and open
+     /[whip]/whip_phone/html/dev/toast_preview.html -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 13px system-ui, sans-serif; }
+  body { background: linear-gradient(180deg, #6d8fb3 0%, #b9c7cf 46%, #5b5446 47%, #2f2b25 100%); }
+  .bar { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .bar button { padding: 6px 10px; border-radius: 8px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button data-k="msg">Text arrives</button>
+  <button data-k="two">Two texts</button>
+  <button data-k="ring">Call ringing</button>
+  <button data-k="live">Call live</button>
+  <button data-k="clear">Clear</button>
+</div>
+<script type="module">
+import { createPocketToasts } from '../core/toast.js';
+import { appIcon, I } from '../core/icons.js';
+const t = createPocketToasts(document.body);
+const keys = { answer: 'Y', decline: 'U', open: 'F3' };
+let id = 0, list = [];
+const msg = (title, text) => ({ id: ++id, app: 'messages', title, text, kind: 'chat', persist: false, icon: appIcon('messages', I.msg), call: null });
+const call = (state) => ({ id: 900, app: 'phone', title: 'Jordan Vance', text: state === 'incoming' ? 'Incoming call' : '0:42', kind: 'call', persist: true, icon: appIcon('phone'), call: state });
+const go = (l) => { list = l; t.set(list, keys); };
+const timers = [];
+document.querySelector('.bar').addEventListener('click', (e) => {
+  const k = e.target.dataset.k;
+  if (k === 'msg') { const m = msg('Mum', 'Are you coming to dinner tonight? Bring the car back with fuel in it please'); go([...list, m]); timers.push(setTimeout(() => go(list.filter((x) => x !== m)), 5000)); }
+  if (k === 'two') { go([...list, msg('Dex', 'meet at the pier'), msg('LSPD Dispatch', '10-4, unit en route to Vespucci')]); }
+  if (k === 'ring') go([...list.filter((x) => x.id !== 900), call('incoming')]);
+  if (k === 'live') go([...list.filter((x) => x.id !== 900), call('live')]);
+  if (k === 'clear') go([]);
+});
+go([msg('Mum', 'Are you coming to dinner tonight?'), call('incoming')]);
+window.toasts = t;
+</script>
+</body>
+</html>

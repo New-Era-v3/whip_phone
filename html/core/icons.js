@@ -5,7 +5,7 @@ const sf = (b, extra = '') => `<svg viewBox="0 0 24 24" fill="currentColor" ${ex
 
 export const GLYPH = {
   signal: `<svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg>`,
-  wifi: `<svg viewBox="0 0 16 12" fill="#fff"><path d="M8 11.6l2.2-2.6a3.4 3.4 0 0 0-4.4 0zM3.7 6.6l1.3 1.6a4.7 4.7 0 0 1 6 0l1.3-1.6a6.8 6.8 0 0 0-8.6 0zM1.2 3.6l1.3 1.6a8.6 8.6 0 0 1 11 0l1.3-1.6A10.7 10.7 0 0 0 1.2 3.6z"/></svg>`,
+  wifi: `<svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.6l2.2-2.6a3.4 3.4 0 0 0-4.4 0zM3.7 6.6l1.3 1.6a4.7 4.7 0 0 1 6 0l1.3-1.6a6.8 6.8 0 0 0-8.6 0zM1.2 3.6l1.3 1.6a8.6 8.6 0 0 1 11 0l1.3-1.6A10.7 10.7 0 0 0 1.2 3.6z"/></svg>`,
   plane: `<svg viewBox="0 0 16 16" fill="#fff"><path d="M15 9.5v-1.6L9.2 4.6V1.4C9.2.6 8.6 0 8 0s-1.2.6-1.2 1.4v3.2L1 7.9v1.6l5.8-1.8v3.4l-1.6 1.2V14L8 13.2l2.8.8v-1.6l-1.6-1.2V7.7z"/></svg>`,
   battery: (pct) => `<svg viewBox="0 0 27 13"><rect x=".6" y=".6" width="22.8" height="11.8" rx="3.4" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.2"/><rect x="2.2" y="2.2" width="${(19.6 * pct / 100).toFixed(1)}" height="8.6" rx="2.2" fill="currentColor"/><path d="M25 4.5v4a2 2 0 0 0 0-4z" fill="currentColor" fill-opacity=".45"/></svg>`,
   back: `<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L2 10l8 8"/></svg>`,
@@ -65,5 +65,67 @@ export const I = {
   out: sv('<path d="M8 16L18 6M10 6h8v8"/>'),
 };
 
-/** an app icon: the module's glyph inside the icon tile (each whip style turns .ico into its own look) */
-export const appIcon = (id, glyph) => `<div class="ico" data-app="${id}">${glyph || I.apps}</div>`;
+// ---------------------------------------------------------------- app icons
+// An app brings its own glyph (def.icon, drawn in currentColor). The home screen draws it as a full-bleed coloured
+// squircle, lit at the top and darker at the bottom. APP_ICONS is the one place that dresses an app's icon, keyed by
+// app id, so other resources need no change: c1 / c2 the tint's top and bottom, fg the glyph's colour, glyph a
+// replacement glyph (else the app's own), size the glyph's share of the icon (default .6).
+const PHONE_G = sf('<path d="M7.2 3.2c.6-.3 1.3-.1 1.6.5l1.5 3.1c.3.6.1 1.3-.4 1.7l-1.3 1c.9 2.1 2.6 3.8 4.7 4.7l1-1.3c.4-.5 1.1-.7 1.7-.4l3.1 1.5c.6.3.8 1 .5 1.6l-.9 1.9c-.4.8-1.3 1.3-2.2 1.2C9.9 18.3 4.5 12.9 4.1 6.3C4 5.4 4.5 4.5 5.3 4.1z"/>');
+const WALLET_G = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="8" rx="1.8" fill="#34c759"/><rect x="3" y="5.6" width="18" height="8" rx="1.8" fill="#ffcc00"/>' +
+  '<rect x="3" y="8.2" width="18" height="8" rx="1.8" fill="#ff9500"/><rect x="3" y="10.8" width="18" height="8" rx="1.8" fill="#ff3b30"/>' +
+  '<path d="M2.6 13.2h6.1a3.3 3.3 0 0 0 6.6 0h6.1v6.4a1.9 1.9 0 0 1-1.9 1.9H4.5a1.9 1.9 0 0 1-1.9-1.9z" fill="#e5e5ea"/></svg>';
+const CASE_G = sf('<path fill-rule="evenodd" d="M9 3.8h6A1.7 1.7 0 0 1 16.7 5.5V7H20a1.8 1.8 0 0 1 1.8 1.8v3.6H2.2V8.8A1.8 1.8 0 0 1 4 7h3.3V5.5A1.7 1.7 0 0 1 9 3.8zm.3 1.8V7h5.4V5.6z"/><path d="M2.2 13.8h8.3v1.4h3v-1.4h8.3v4.4a1.8 1.8 0 0 1-1.8 1.8H4a1.8 1.8 0 0 1-1.8-1.8z"/>');
+const GEAR_G = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8.9" stroke-width="3.2" stroke-dasharray="2.33 2.33"/>' +
+  '<circle cx="12" cy="12" r="6.7" stroke-width="2"/><circle cx="12" cy="12" r="4" stroke-width="1.1"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>' +
+  '<path d="M12 5.4v4.9M12 13.7v4.9M5.4 12h4.9M13.7 12h4.9M7.3 7.3l3.4 3.4M13.3 13.3l3.4 3.4M16.7 7.3l-3.4 3.4M10.7 13.3l-3.4 3.4" stroke-width="1.1"/></svg>';
+const CAMERA_G = sf('<path fill-rule="evenodd" d="M9.3 4.6h5.4c.5 0 .9.2 1.2.6l1 1.5h2.6A2.2 2.2 0 0 1 21.7 8.9v8.6a2.2 2.2 0 0 1-2.2 2.2h-15a2.2 2.2 0 0 1-2.2-2.2V8.9a2.2 2.2 0 0 1 2.2-2.2h2.6l1-1.5c.3-.4.7-.6 1.2-.6zM12 8.7a4.4 4.4 0 1 0 0 8.8a4.4 4.4 0 1 0 0-8.8z"/><circle cx="12" cy="13.1" r="2.7"/><circle cx="18.4" cy="9.6" r=".9" fill="#ffcc00"/>');
+const PETALS = ['#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#5856d6', '#af52de', '#ff2d55'];
+const PHOTOS_G = `<svg viewBox="0 0 24 24">${PETALS.map((c, i) => `<ellipse cx="12" cy="6.9" rx="2.7" ry="4.6" fill="${c}" fill-opacity=".82" transform="rotate(${i * 45} 12 12)" style="mix-blend-mode:multiply"/>`).join('')}</svg>`;
+const TORCH_G = sf('<path d="M8 2.6h8c.4 0 .7.3.7.7v2.3l-2 3.2v12a1 1 0 0 1-1 1h-3.4a1 1 0 0 1-1-1v-12l-2-3.2V3.3c0-.4.3-.7.7-.7z"/><rect x="11.1" y="11" width="1.8" height="3.4" rx=".9" fill="#2c2c2e"/>');
+const FLAG_G = (() => {
+  let sq = '';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) sq += `<rect x="${(6.5 + c * 3.3).toFixed(1)}" y="${4 + r * 3}" width="3.3" height="3"/>`;
+  return `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4.4" y="3" width="2" height="18.5" rx="1"/>${sq}` +
+    '<rect x="6.5" y="4" width="13.2" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg>';
+})();
+const BADGE_G = sf('<path fill-rule="evenodd" d="M12 2.4l7.6 2.9v5.9c0 4.8-3.2 8.8-7.6 10.6-4.4-1.8-7.6-5.8-7.6-10.6V5.3zm0 4.6l1.25 2.55 2.8.4-2.02 1.98.48 2.8L12 13.4l-2.5 1.33.48-2.8L7.95 9.95l2.8-.4z"/>');
+const HOOK_G = sf('<path d="M2.6 15.6V10c0-.6.4-1 1-1h7.1c.4 0 .7.2.9.5l2.6 3.6h3.9c.3 0 .6.1.8.3l2.3 2.4c.2.2.3.4.3.7v.6a1 1 0 0 1-1 1h-.7a2.8 2.8 0 0 0-5.4 0h-4.4a2.8 2.8 0 0 0-5.4 0h-.9a1 1 0 0 1-1-1zM10 8.4V4.6c0-.5.6-.8 1-.5l5.4 3.4-.9 1.3-4-2.5v2.1z"/><circle cx="7" cy="18.2" r="1.9"/><circle cx="16.8" cy="18.2" r="1.9"/>');
+const TICKET_G = sf('<path fill-rule="evenodd" d="M6.2 2.5h11.6c.6 0 1 .4 1 1v18l-2.4-1.6-2.4 1.6-2-1.6-2 1.6-2.4-1.6-2.4 1.6v-18c0-.6.4-1 1-1zM8.6 7.2v1.6h6.8V7.2zm0 3.6v1.6h6.8v-1.6zm0 3.6V16h4.2v-1.6z"/>');
+const BIKE_G = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="16.4" r="3.2"/><circle cx="18" cy="16.4" r="3.2"/><path d="M6 16.4 9.9 8.2h3.8l4.3 8.2M9.9 8.2l2.5 8.2M13.7 8.2h3.6"/></svg>';
+// Chode's own logo cuts its C out with an SVG mask by id, which breaks when the same icon is on both displays (the
+// hidden one's mask is found first): the same bubble, with the C drawn in the icon's pink instead
+const CHODE_G = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.2c5 0 9 3.3 9 7.6s-4 7.6-9 7.6c-1 0-2-.1-2.9-.4L5 20.4l1-3.5C4.1 15.5 3 13.3 3 10.8c0-4.3 4-7.6 9-7.6z"/>' +
+  '<path d="M14.6 9.2a3.6 3.6 0 1 0 0 5.6" fill="none" stroke="#ff6f6a" stroke-width="2.3" stroke-linecap="round" transform="translate(0 -1.2)"/></svg>';
+export const APP_ICONS = {
+  phone: { c1: '#6cf27f', c2: '#19b742', glyph: PHONE_G, size: 0.6 },
+  messages: { c1: '#6cf27f', c2: '#14b93d', glyph: I.msg, size: 0.66 },
+  bank: { c1: '#2c2c2e', c2: '#050505', glyph: WALLET_G, size: 0.74 },
+  business: { c1: '#8a87ff', c2: '#4b47d6', glyph: CASE_G, size: 0.6 },
+  settings: { c1: '#e3e3e8', c2: '#8d8d93', fg: '#3a3a3c', glyph: GEAR_G, size: 0.8 },
+  camera: { c1: '#f2f2f7', c2: '#aeaeb2', fg: '#1c1c1e', glyph: CAMERA_G, size: 0.66 },
+  photos: { c1: '#ffffff', c2: '#ececf1', glyph: PHOTOS_G, size: 0.84 },
+  flashlight: { c1: '#48484a', c2: '#1c1c1e', glyph: TORCH_G, size: 0.62 },
+  chode: { c1: '#ff4d8d', c2: '#ff9a3c', glyph: CHODE_G, size: 0.64 },
+  velocity: { c1: '#ffe24a', c2: '#f5b400', fg: '#111', glyph: FLAG_G, size: 0.62 },
+  rideme: { c1: '#d7fb5a', c2: '#7ac41a', fg: '#0f2a00', glyph: BIKE_G, size: 0.66 },
+  pwpmdt: { c1: '#2b4aa6', c2: '#0b1a44', fg: '#fff', glyph: BADGE_G, size: 0.62 },
+  pwpticket: { c1: '#ff6a5e', c2: '#d70015', glyph: TICKET_G, size: 0.6 },
+  pwptow: { c1: '#ffbd4a', c2: '#ff7a00', glyph: HOOK_G, size: 0.64 },
+  skilltest: { c1: '#5fe3d0', c2: '#0a9bb0', size: 0.6 },
+  skillcheck: { c1: '#5fe3d0', c2: '#0a9bb0', size: 0.6 },
+};
+// an app not in the map still gets a coloured squircle, always the same one for its id
+const SPARE = [['#5ac8fa', '#007aff'], ['#ff9f0a', '#ff6a00'], ['#bf5af2', '#7d2ae8'], ['#ff6482', '#e0204a'], ['#64d2ff', '#0a84ff'], ['#30d158', '#0f9d3a']];
+const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+export function iconStyle(id) {
+  const k = APP_ICONS[id];
+  if (k) return k;
+  const [c1, c2] = SPARE[hash(id) % SPARE.length];
+  return { c1, c2 };
+}
+/** an app icon: the app's glyph (or its APP_ICONS one) on its tint */
+export const appIcon = (id, glyph) => {
+  const k = iconStyle(id);
+  return `<div class="ico" data-app="${id}" style="--c1:${k.c1};--c2:${k.c2};--fg:${k.fg || '#fff'};--gs:${k.size || 0.6}">${k.glyph || glyph || I.apps}</div>`;
+};
+

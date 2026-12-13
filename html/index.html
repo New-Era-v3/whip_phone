@@ -23,7 +23,12 @@
 <div id="os-layer"></div>
 <script type="module">
 import { boot } from './core/main.js';
-window.whipPhone = boot();
+import { askMode, bootCatcher } from './core/catcher.js';
+// Config.PhoneMode (client/screen.lua): 'nui' boots the phone here, as it always was; 'prop' (plan 015) draws the
+// phone on the prop in the hand (screen.html) and this page only catches the mouse and the keys for it.
+window.whipPhone = (await askMode()) === 'prop' ? bootCatcher() : boot();
+// The mode changed (a developer's /phoneprop mode): this page starts again and asks anew.
+addEventListener('message', (e) => { if (e.data && e.data.type === 'whipPhoneReload') location.reload(); });
 </script>
 </body>
 </html>

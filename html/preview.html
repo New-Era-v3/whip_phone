@@ -83,7 +83,11 @@
   </div>
   <div class="grp">
     <label class="sel"><span>Layout</span><select id="layout" aria-label="Layout"><option value="auto">Auto</option><option value="console">Console</option><option value="mk">Mouse &amp; keyboard</option></select></label>
-    <label class="sel"><span>Apps</span><select id="apps" aria-label="Installed modules"><option value="phone,messages,bank,business,settings,example,example3d">All + example apps</option><option value="phone,messages,bank,business,settings">Built-in five</option><option value="phone,messages">Phone + Messages</option><option value="settings">Settings only</option><option value="settings,skillcheck,skilltest">Skill Check Tester (developer)</option><option value="">None</option></select></label>
+    <label class="sel"><span>Apps</span><select id="apps" aria-label="Installed modules"><option value="phone,messages,bank,business,settings,skillcheck,skilltest,nerp">Everything (all resources)</option><option value="phone,messages,bank,business,settings,example,example3d">All + example apps</option><option value="phone,messages,bank,business,settings">Built-in five</option><option value="phone,messages">Phone + Messages</option><option value="settings">Settings only</option><option value="settings,skillcheck,skilltest">Skill Check Tester (developer)</option><option value="">None</option></select></label>
+  </div>
+  <div class="grp">
+    <button class="ui" id="stage4" type="button" title="Stage Manager: unfold and open 4 random apps as windows">Stage ×4</button>
+    <label class="sel"><span>Window</span><select id="preset" aria-label="Focused window size"><option value="">Size…</option><option value="full">Full</option><option value="left">Half left</option><option value="right">Half right</option><option value="tl">Quarter TL</option><option value="tr">Quarter TR</option><option value="bl">Quarter BL</option><option value="br">Quarter BR</option></select></label>
   </div>
   <div class="right">
     <button class="ui" id="n-text" type="button" title="A contact texts you"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4c4.7 0 8.5 3 8.5 6.8S16.7 17.6 12 17.6c-.9 0-1.8-.1-2.6-.3L5.6 19.4l1.1-3.3C4.8 14.9 3.5 13 3.5 10.8 3.5 7 7.3 4 12 4z"/></svg><span class="lbl">Incoming text</span></button>
@@ -103,7 +107,7 @@ import { boot } from './core/main.js';
 import { createMock } from './dev/mock.js';
 
 const q = new URLSearchParams(location.search);
-const modules = q.has('modules') ? q.get('modules').split(',').filter(Boolean) : ['phone', 'messages', 'bank', 'business', 'settings', 'example', 'example3d'];
+const modules = q.has('modules') ? q.get('modules').split(',').filter(Boolean) : 'phone,messages,bank,business,settings,skillcheck,skilltest,nerp'.split(',');
 const mock = createMock({ modules });
 const $ = (id) => document.getElementById(id);
 const modeSel = $('mode'), foldBtn = $('fold'), layoutSel = $('layout'), appsSel = $('apps'), chip = $('state');
@@ -124,7 +128,7 @@ window.whipPhone = app;
 
 layoutSel.value = app.os.s.layout;
 appsSel.value = modules.join(',');
-if (appsSel.value !== modules.join(',')) appsSel.value = 'phone,messages,bank,business,settings,example,example3d';
+if (appsSel.value !== modules.join(',')) appsSel.value = 'phone,messages,bank,business,settings,skillcheck,skilltest,nerp';
 
 // the dev bar plays the Lua side: open / close the phone with focus, like the keybind would
 const setMode = (v) => { if (v === 'hidden') app.close(false); else app.open(v, true); };
@@ -136,6 +140,14 @@ $('n-text').addEventListener('click', () => mock.incomingText());
 $('n-call').addEventListener('click', () => mock.incomingCall());
 $('n-money').addEventListener('click', () => mock.incomingMoney());
 $('n-note').addEventListener('click', () => mock.frameworkNotify());
+// Stage Manager (plan 015 phase 5): unfold, wait for the tablet to settle, then open 4 random apps as windows
+$('stage4').addEventListener('click', async () => {
+  if (app.duo.hidden) app.open('tablet'); else if (!app.os.stage.on()) app.duo.toggle();
+  for (let i = 0; i < 80 && !app.os.stage.on(); i++) await new Promise((r) => setTimeout(r, 50));
+  const ids = app.os.apps.map((m) => m.def.id).sort(() => Math.random() - 0.5).slice(0, 4);
+  for (const id of ids) app.os.openApp(id);
+});
+$('preset').addEventListener('change', (e) => { const p = e.target.value; if (p && app.os.s.app) app.os.stage.preset(app.os.s.app, p); e.target.value = ''; e.target.blur(); });
 
 // preview-only keys (in game the Lua keybind opens / closes the phone)
 addEventListener('keydown', (e) => {

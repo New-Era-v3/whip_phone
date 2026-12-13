@@ -76,7 +76,7 @@ AddEventHandler('onResourceStart', function(res) if res == 'whip_phone' then reg
 | `init(app)` | once, when the module loads. |
 | `session(app, session)` | the phone got a session (`{ number, name }`): reload your data. |
 | `open(app, args)` / `close(app)` | the app opened (with args from a notification tap or another app) or left. |
-| `render(app, view)` | Returns the app's HTML. `view = { size: 'phone' or 'tablet', portrait, console }`. Every display renders at once, so render must not change state. **A module needs `render` or `mount`.** |
+| `render(app, view)` | Returns the app's HTML. `view` is described in [The view](#the-view-and-stage-manager). Every display renders at once, so render must not change state. **A module needs `render` or `mount`.** |
 | `mount(app, el, view)` / `update(app, el, view, changed)` / `unmount(app, el)` | [Mount mode](#mount-mode-your-own-dom-any-library): your app draws itself into `el` with any library, instead of `render`. |
 | `overlay(app, view)` | HTML drawn over everything, even other apps (the Phone module's call screen). Return `''` when there is none. |
 | `presence(app, now, before)` | what the player sees changed: the phone was put away or taken out, or an app opened or closed. Both are `{ visible, app, locked }`. The Phone module uses it to move a ringing call between its capsule and the full screen. |
@@ -162,7 +162,7 @@ WhipPhone.module({
 | Hook | When |
 |---|---|
 | `mount(app, el, view)` | the app opened. `el` is an empty box covering the whole display. Can be `async` (e.g. to load your bundle). |
-| `update(app, el, view, changed)` | after every phone re-render while open. `changed` is `true` when your box moved to the other display (folded / unfolded) or the layout switched (controller / mouse): re-render for the new `view.size`. Otherwise you can ignore it. |
+| `update(app, el, view, changed)` | after every phone re-render while open. `changed` is `true` when your box moved to the other display (folded / unfolded) or into another window, the layout switched (controller / mouse), or your box was resized (a Stage Manager window: at most once a frame while dragged): re-render for the new `view.width` / `view.height`. Otherwise you can ignore it. |
 | `unmount(app, el)` | the app closed or the module was removed. Tear your library down. |
 
 **How it behaves:**
@@ -183,6 +183,31 @@ WhipPhone.module({
 - **Working examples (both in the preview's default app list):**
   - `html/dev/example/app.js`: a light-themed Garage app built with Preact + htm, with an image, its own font and a canvas gauge;
   - `html/dev/example_3d/app.js`: Atlas, the 3D map.
+
+## The view and Stage Manager
+
+The unfolded tablet has **Stage Manager**: up to 4 apps at once, each in a window the player can move, resize and snap to presets (full, halves, quarters; upright tablets split top / bottom), with a strip of recent apps on the left edge. The folded phone (cover display) still shows one app. A window holds your app's box exactly as the full display did: render-mode apps render into it, mount-mode apps' box moves into it. Your module does nothing to get a window; it only has to lay out well at the window's size.
+
+`view` (passed to `render`, `mount`, `update`, `overlay`, actions) is:
+
+| Field | Meaning |
+|---|---|
+| `width`, `height` | your box in px: the whole display (cover 390 x 578, tablet 1024 x 722, upright 722 x 1024) or the window less its title strip. |
+| `window` | `true` inside a Stage Manager window. |
+| `size` | `'phone'` when `width` < 520, else `'tablet'`. Kept for apps that are not fluid yet: a quarter window is `'phone'`. |
+| `portrait`, `console`, `key` | the upright tablet; the controller layout; the display (`phone`, `tablet`, `tabletP`). |
+
+**The layout rule (every app, plan 015 phases 6-10):**
+
+- Lay out by the **box**, not the device. Your app's root (`.app-wrap`) is a size container named `app`: use `@container app (min-width: 520px) { ... }` and friends at about **360 / 520 / 760 / 1000 px**. Do not branch layout on `view.size`, `.phone ...` or `.tablet ...`: the box can be 320 x 300 on the tablet and 390 x 578 on the cover.
+- Work from **320 x 300** (the smallest quarter of the tablet) up to **1024 x 722**. Scroll lists; never give content a fixed height. Sheets and dialogs stay inside your box (`max-width: 100%`).
+- Use `var(--safe-top)` / `var(--safe-bottom)`: in a window they shrink (the title strip is the window's, not yours).
+- Mount mode: re-layout in `update(app, el, view, changed)` when `changed` is true (it is, on every resize); keep your state.
+- Don't call `app.fold()` to make room: in a window it does nothing.
+- `app.active` is true for every window on show, not only the focused one; `presence.app` is the focused one.
+- Keep the controller order: the D-pad moves inside the focused window. LB / RB cycle windows while more than one is open (an app's own tabs get them otherwise), X opens the window's size menu when your app has no `x`, and holding Menu opens the recent-apps strip. Back at your top level minimises your window, and an `os:home` button inside a window minimises it.
+
+In the browser preview (`html/preview.html`), **Stage x4** opens four random apps as windows and **Window** snaps the focused one; drag a title to move, the corner to resize.
 
 ## CSS
 

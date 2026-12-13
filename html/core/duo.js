@@ -44,6 +44,31 @@ function homography(w, h, dst) {
   return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
 }
 
+// NERP finish: black titanium (iPhone Duo style), applied over the .glb's materials by name.
+const FINISH = {
+  duo_titanium: { color: 0x3a3a3e, metalness: 1, roughness: 0.22 },                      // frame band: polished black titanium
+  duo_hinge: { color: 0x1d1d20, metalness: 0.7, roughness: 0.62 },                        // hinge cover: micro-blasted, darker
+  duo_back_glass: { color: 0x141416, metalness: 0, roughness: 0.7, clearcoat: 0.12 },     // back: matte black glass
+  duo_lens_ring: { color: 0x3a3a3e, metalness: 1, roughness: 0.2 },                       // camera rings match the frame
+  duo_flash: { color: 0xe8e2cf },
+};
+function restyle(root) {
+  const done = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      const f = m && FINISH[m.name];
+      if (!f || done.has(m)) continue;
+      done.add(m);
+      if (f.color !== undefined) m.color.setHex(f.color);
+      if (f.metalness !== undefined) m.metalness = f.metalness;
+      if (f.roughness !== undefined) m.roughness = f.roughness;
+      if (f.clearcoat !== undefined && 'clearcoat' in m) m.clearcoat = f.clearcoat;
+      m.needsUpdate = true;
+    }
+  });
+}
+
 export class DuoViewer {
   constructor({ canvas, os, glb, onChange, onArea = null, topBar = null, hidden = false, phoneScale = 0.56 }) {
     this.canvas = canvas; this.os = os; this.onChange = onChange; this.onArea = onArea; this.topBar = topBar;
@@ -108,6 +133,7 @@ export class DuoViewer {
       flipV(m.geometry); m.material = mat;
     }
     root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    restyle(root);
     this.setWallpaper(this.os.wp);
     this.#resize();
     this.#apply();

@@ -22,6 +22,23 @@
   };
   const labelOf = (S, list, id) => (S.sounds(list).find((x) => x.id === id) || {}).label || '';
   const CALL_STEPS = [['25', '25%'], ['50', '50%'], ['75', '75%'], ['100', '100%']];
+  /** FLUID LAYOUT (plan 015 phase 6): the same `.fl` panes as the Phone app's (see its FL_CSS). A box 680px or wider
+   *  shows the list beside the page; a narrower one shows one of them.
+   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
+  const FL_CSS = (id) => `
+.fl{display:flex;flex:1;min-height:0}
+.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.fl-d>.fl-s,.fl-l>.fl-m{display:none}
+.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
+@container app (min-width:680px){
+.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
+.fl>.fl-m{display:flex;animation:none}
+}
+@container app (max-width:539px){
+.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
+}
+`;
+  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
 
   // ---- my card
   const frame0 = () => ({ x: 50, y: 50, z: 1 });
@@ -160,15 +177,18 @@
 
   WhipPhone.module({
     id: 'settings', name: 'Settings', version: '1.0.0', order: 90, icon: GLYPH,
-    css: `
-.profile{display:flex;align-items:center;gap:14px;min-height:74px}
-.profile b{font-size:19px;font-weight:700;display:block}
-.wp-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:0 16px 20px}
-.tablet .wp-pick{grid-template-columns:repeat(4,1fr)}
-.wp-pick button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13.5px;font-weight:500}
-.wp-pick i{display:block;width:100%;aspect-ratio:.62;border-radius:14px;border:3px solid transparent;position:relative;overflow:hidden}
+    css: FL_CSS('settings') + `
+@container app (min-width:680px){.fl-m>.nav>.back[data-p=""]{display:none}}
+/* the list alone (narrow, no page open) lights no row: the Wallpaper it lights is only beside its page */
+@container app (max-width:679px){.fl-l .row.sel{background:none;color:inherit}.fl-l .row.sel :is(.r-sub,.r-val){color:var(--text2)}}
+.st-pg{padding-top:8px}
+.profile{display:flex;align-items:center;gap:14px;min-height:76px}
+.profile b{font-family:var(--font-display);font-size:20px;font-weight:600;letter-spacing:-.01em;display:block}
+.wp-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 12px;padding:0 16px 20px}
+.wp-pick button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13.5px;font-weight:500;transition:transform .12s var(--ease)}
+.wp-pick button:active{transform:scale(.96)}
+.wp-pick i{display:block;width:100%;aspect-ratio:.62;border-radius:18px;border:3px solid transparent;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px var(--g-edge)}
 .wp-pick button.on i{border-color:var(--accent)}
-.m-settings .split>.main .scroll{padding-top:10px}
 .row.dim .sw{opacity:.35;cursor:default}
 .row.dim .r-ico{opacity:.5}
 .snd-vol{padding:0 16px 6px}
@@ -213,17 +233,13 @@
     // A new session (a SIM put in or taken out, a number locked): the SIM page reads the numbers again.
     session(app) { if (app.state.page === 'sim') loadNumbers(app); },
 
-    render(app, v) {
-      const p = app.state.page;
-      if (v.size === 'tablet') {
-        const cur = p || 'wallpaper';
-        // A sound's list keeps Sounds lit on the left, with its own way back.
-        const nav = PICKS[cur] ? K.nav({ back: 'Sounds', act: 'page', d: { p: 'sounds' }, title: TITLES[cur] }) : K.nav({ title: TITLES[cur] });
-        return K.screen('split', K.split(main(app, PICKS[cur] ? 'sounds' : cur), `${nav}${K.scroll(page(app, cur))}`, 'sp-' + cur));
-      }
-      if (!p) return K.screen('main', main(app, null));
-      const up = PICKS[p] ? { back: 'Sounds', d: { p: 'sounds' } } : { back: 'Settings', d: { p: '' } };
-      return K.screen('p-' + p, K.nav({ back: up.back, act: 'page', d: up.d, title: TITLES[p] }) + K.scroll(`<div style="padding-top:8px">${page(app, p)}</div>`), { slide: true });
+    // Narrow box: the list, or one page over it. Wide box: the list beside the page (Wallpaper when none is picked);
+    // a sound's list keeps Sounds lit on the left, with its own way back. Back to Settings hides when both show.
+    render(app) {
+      const p = app.state.page, cur = p || 'wallpaper';
+      const up = PICKS[cur] ? { back: 'Sounds', d: { p: 'sounds' } } : { back: 'Settings', d: { p: '' } };
+      const pane = K.nav({ back: up.back, act: 'page', d: up.d, title: TITLES[cur] }) + K.scroll(`<div class="st-pg">${page(app, cur)}</div>`);
+      return K.screen('st', fl(main(app, PICKS[cur] ? 'sounds' : cur), pane, 'sp-' + cur, !!p));
     },
 
     actions: {

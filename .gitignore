@@ -1,0 +1,4 @@
+# Blender autosave backups
+*.blend1
+# Prop build output; the shipped copies live in stream_enhanced/
+tools/prop/out/

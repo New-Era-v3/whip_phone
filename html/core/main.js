@@ -8,22 +8,11 @@ import { createBridge } from './bridge.js';
 import { setAssetLoader } from './snapshot.js';
 import { kit } from './kit.js';
 import { I } from './icons.js';
+import { KEYMAP, ALL_KEYS, moduleLoader, handleMessage } from './page_common.js';
 
 export const VERSION = '1.0.0';
-// keyboard: in game the keys also reach GTA while the phone is open (SetNuiFocusKeepInput), so only keys the game
-// doesn't act on drive the phone there; the preview adds Q / E / X / C as LB / RB / X / menu
-const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b', Backspace: 'b', Home: 'home' };
+// the preview adds Q / E / X / C as LB / RB / X / menu (the keys shared with screen.html: page_common.js)
 const DEV_KEYS = { q: 'lb', Q: 'lb', e: 'rb', E: 'rb', x: 'x', X: 'x', c: 'menu', C: 'menu' };
-// an app that takes every key (def.keys 'all': a skill check game) also gets these, by where they sit on the keyboard;
-// Lua holds walking and jumping off while one is open, so they do nothing in the world meanwhile
-const ALL_KEYS = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'a', KeyQ: 'lb', KeyE: 'rb' };
-
-const loadScript = (src) => new Promise((resolve) => {
-  const s = document.createElement('script');
-  s.src = src; s.async = false;
-  s.onload = () => resolve(true); s.onerror = () => resolve(false);
-  document.head.appendChild(s);
-});
 
 /** dev (preview only): { topBar, theme, onChange, onModules, onTheme, onLayout } */
 export function boot({ mock = null, dev = null } = {}) {
@@ -108,43 +97,16 @@ export function boot({ mock = null, dev = null } = {}) {
     if (canInput()) os.command(cmd, down, info);
   }
 
-  async function loadModules(list = []) {
-    for (const m of list) {
-      if (!m || typeof m.id !== 'string' || typeof m.script !== 'string') continue;
-      expected.set(m.id, { ns: m.ns || `whip_phone:${m.id}`, external: !!m.external, script: m.script });
-      const ok = await loadScript(m.script + (m.external ? (m.script.includes('?') ? '&' : '?') + 't=' + Date.now() : ''));
-      if (!ok) console.warn(`[whip_phone] module ${m.id}: could not load ${m.script}`);
-      else if (!os.mods.has(m.id)) console.warn(`[whip_phone] module ${m.id}: the script loaded but never called WhipPhone.module({ id: '${m.id}', ... })`);
-    }
-  }
+  const loadModules = moduleLoader(os, expected);
   function applyConfig(cfg = {}) {
     if (typeof cfg.phoneScale === 'number') { duo.phoneScale = cfg.phoneScale; duo.relayout(); }
     if (cfg.defaults) os.applySettings(cfg.defaults);
     if (cfg.clock === 'real') os.setClock(null);
   }
 
-  bridge.on((msg) => {
-    switch (msg.type) {
-      case 'init': applyConfig(msg.config || {}); loadModules(msg.modules || []); break;
-      case 'session': os.setSession(msg.session || {}); break;
-      // pad: opened with a controller (D-pad up), so it starts in the pad's layout with no mouse cursor
-      case 'open': if (msg.pad) os.setInput('pad'); open(msg.mode, msg.focus !== false); break;
-      case 'close': close(false); break;
-      case 'focus': st.focused = !!msg.on; break;
-      case 'push': os.push(msg.module, msg.event, msg.data); break;
-      case 'notify': os.notify(msg.notification || {}); break;
-      // rep: the D-pad held down, stepping again (whip's padScreen)
-      case 'cmd': os.setInput('pad'); command(msg.cmd, msg.down !== false, { repeat: (msg.rep || 0) > 0, from: 'pad' }); break;
-      // held to one app (client/main.lua RunApp): it opens, the phone unfolds to a tablet; unforce lets go
-      case 'force': if (msg.pad) os.setInput('pad'); os.force(msg.app, msg.args || {}); open('tablet', true); break;
-      case 'unforce': os.unforce(); break;
-      case 'time': os.setClock(msg.h, msg.m); break;
-      case 'status': os.setStatus(msg); break;
-      case 'module': loadModules([msg.module]); break;
-      case 'unmodule': os.unregister(msg.id); break;
-      default: break;
-    }
-  });
+  // Lua's messages: the switch is shared with screen.html (page_common.js), so the two pages cannot drift apart
+  const hooks = { applyConfig, loadModules, open, close, command, focus: (on) => { st.focused = on; } };
+  bridge.on((msg) => handleMessage(os, msg, hooks));
 
   const keyCmd = (e) => KEYMAP[e.key] || (os.wantsAllKeys() ? ALL_KEYS[e.code] : null) || (dev ? DEV_KEYS[e.key] : null);
   addEventListener('keydown', (e) => {

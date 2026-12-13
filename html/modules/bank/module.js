@@ -25,6 +25,23 @@
   /** what the Add page gives: the role picked there, if this account lets you give it */
   const addRoleOf = (s) => { const a = acct(s, s.open), roles = shareable(a && a.role); return roles.includes(s.addRole) ? s.addRole : roles[0] || 'view'; };
   const tick = `<span class="bk-tick">${I.check}</span>`;
+  /** FLUID LAYOUT (plan 015 phase 6): the same `.fl` panes as the Phone app's (see its FL_CSS). A box 680px or wider
+   *  shows the accounts beside the open one; a narrower one shows one of them.
+   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
+  const FL_CSS = (id) => `
+.fl{display:flex;flex:1;min-height:0}
+.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.fl-d>.fl-s,.fl-l>.fl-m{display:none}
+.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
+@container app (min-width:680px){
+.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
+.fl>.fl-m{display:flex;animation:none}
+}
+@container app (max-width:539px){
+.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
+}
+`;
+  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
 
   // ---------------------------------------------------------------- data
   /** LIVE ONLY WHILE IT IS SEEN (audit 9, NEW-3): the server pushes `changed` to a phone watching its accounts, and a
@@ -131,9 +148,9 @@
     return K.row({ label: K.esc(t.text), sub: party + K.esc(K.fmtWhen(t.time)) + (t.balance != null ? ` · ${money(t.balance)}` : ''), html: true,
       value: `<span class="bk-amt ${t.dir}">${sign}${money(t.amount)}</span>` });
   }
-  function account(app, id, withBack) {
+  function account(app, id) {
     const s = app.state, d = s.detail[id], a = (d && d.account) || acct(s, id);
-    const nav = K.nav({ back: withBack ? 'Bank' : null, act: 'closeAccount', title: '' });
+    const nav = K.nav({ back: 'Bank', act: 'closeAccount', title: '' });
     if (!a) return nav + K.empty({ title: d && d.error ? d.error : 'Loading…' });
     const can = (d && d.can) || {};
     const btn = (icon, label, p) => `<button class="bk-act" data-act="page" data-p="${p}" data-hint="${label}"><i>${icon}</i>${label}</button>`;
@@ -256,30 +273,34 @@
 
   WhipPhone.module({
     id: 'bank', name: 'Bank', version: '1.0.0', order: 30, icon: GLYPH,
-    css: `
-.bk-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:calc(100% - 32px);margin:2px 16px 22px;padding:15px 18px 14px;border-radius:18px;text-align:left;color:#fff;
-  background:var(--accent);background-image:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,0) 55%,rgba(0,0,0,.28));box-shadow:0 8px 22px rgba(0,0,0,.28)}
+    css: FL_CSS('bank') + `
+@container app (min-width:680px){.fl-m>.nav:has(>.back[data-act="closeAccount"]){display:none}}
+.bk-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:calc(100% - 32px);margin:2px 16px 22px;padding:16px 20px 15px;border-radius:var(--r-card);text-align:left;color:#fff;
+  background:var(--accent);background-image:linear-gradient(135deg,rgba(255,255,255,.24),rgba(255,255,255,0) 50%,rgba(0,0,0,.3));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1px 0 rgba(255,255,255,.3),0 10px 28px rgba(0,0,0,.32);transition:transform .12s var(--ease)}
+.bk-card:active{transform:scale(.98)}
 .bk-card .bk-c-top{display:flex;justify-content:space-between;width:100%;font-size:14px;font-weight:600;opacity:.92}
 .bk-card .bk-c-top em{font-style:normal;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:20px;background:rgba(0,0,0,.25)}
 .bk-card b{font-family:var(--font-display);font-size:34px;font-weight:700;letter-spacing:-.8px;font-variant-numeric:tabular-nums;margin-top:10px}
 .bk-card .bk-c-num{font-size:13px;opacity:.8;letter-spacing:.4px;font-variant-numeric:tabular-nums}
-.bk-card.sel{box-shadow:0 0 0 3px var(--text),0 8px 22px rgba(0,0,0,.28)}
+.bk-card.sel{box-shadow:0 0 0 3px var(--text),0 10px 28px rgba(0,0,0,.32)}
 .bk-bal{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:4px 20px 18px}
 .bk-bal .bk-l{font-size:15px;color:var(--text2);font-weight:600}
-.bk-bal b{font-family:var(--font-display);font-size:40px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-.bk-bal .bk-s{font-size:13.5px;color:var(--text2);font-variant-numeric:tabular-nums}
+.bk-bal b{font-family:var(--font-display);font-size:clamp(32px,11cqw,44px);font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}.bk-bal .bk-s{font-size:13.5px;color:var(--text2);font-variant-numeric:tabular-nums}
 .bk-chips{display:flex;gap:6px;margin-top:6px}
 .bk-chips em{font-style:normal;font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px;background:var(--fill);color:var(--text2)}
 .bk-chips em.frz{background:var(--red);color:#fff}
 .bk-acts{display:flex;justify-content:center;gap:12px;padding:0 16px 22px}
-.bk-act{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:11px 6px;border-radius:12px;background:var(--bg2);font-size:13px;font-weight:600;color:var(--accent)}
+.bk-act{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;border-radius:18px;background:var(--bg2);font-size:13px;font-weight:600;color:var(--accent);
+  transition:transform .12s var(--ease),background-color .15s}
+.bk-act:active{transform:scale(.96);background:var(--bg3)}
 .bk-act i{width:22px;height:22px}
 .bk-act i svg{width:100%;height:100%}
 .bk-amt{font-weight:600;font-variant-numeric:tabular-nums}
 .bk-amt.in{color:var(--green)}
 .bk-amt.out{color:var(--text)}
 .bk-chips-row{display:flex;gap:8px;padding:0 16px 22px;margin-top:-12px;flex-wrap:wrap}
-.bk-chip{height:32px;padding:0 14px;border-radius:16px;background:var(--fill);font-size:14px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.bk-chip{height:34px;padding:0 15px;border-radius:999px;background:var(--fill);font-size:14px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
 .bk-go{padding:0 16px 22px}
 .bk-role-f{margin-top:-4px}
 .bk-p{font-size:14.5px;color:var(--text2);line-height:1.4;margin:0 2px 16px}
@@ -346,16 +367,12 @@
     },
     badge: (app) => app.state.invites.length,
 
-    render(app, v) {
-      const s = app.state, sh = sheet(app);
-      if (v.size === 'tablet') {
-        const main = s.page ? page(app) : s.open ? account(app, s.open, false)
-          : K.empty({ icon: GLYPH, title: s.accounts.length ? 'Pick an account' : 'Bank' });
-        return K.screen('split', K.split(home(app, s.page === 'new' ? null : s.open), main, `bk-${s.open || 'none'}-${s.page || ''}`) + sh);
-      }
-      if (s.page) return K.screen(`p-${s.page}-${s.open || ''}`, page(app) + sh, { slide: true });
-      if (s.open) return K.screen('a-' + s.open, account(app, s.open, true) + sh, { slide: true });
-      return K.screen('home', home(app, null) + sh);   // (an invite's sheet opens over the list)
+    render(app) {
+      const s = app.state;
+      const main = s.page ? page(app) : s.open ? account(app, s.open)
+        : K.empty({ icon: GLYPH, title: s.accounts.length ? 'Pick an account' : 'Bank' });
+      // (an invite's sheet opens over the list)
+      return K.screen('bk', fl(home(app, s.page === 'new' ? null : s.open), main, `bk-${s.open || 'none'}-${s.page || ''}`, !!(s.page || s.open)) + sheet(app));
     },
 
     actions: {

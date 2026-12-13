@@ -11,6 +11,23 @@
   const QUICK = ['On my way \u{1F697}', 'Call you later', '\u{1F44D}'];
   const digits = K.digits;
   let tmpId = 0;
+  /** FLUID LAYOUT (plan 015 phase 6): the same `.fl` panes as the Phone app's (see its FL_CSS). A box 680px or wider
+   *  shows the conversations beside the open one; a narrower one shows one of them.
+   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
+  const FL_CSS = (id) => `
+.fl{display:flex;flex:1;min-height:0}
+.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.fl-d>.fl-s,.fl-l>.fl-m{display:none}
+.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
+@container app (min-width:680px){
+.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
+.fl>.fl-m{display:flex;animation:none}
+}
+@container app (max-width:539px){
+.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
+}
+`;
+  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
 
   const unread = (s) => s.threads.reduce((a, t) => a + (+t.unread || 0), 0);
   const thread = (s, number) => s.threads.find((t) => digits(t.number) === digits(number));
@@ -103,7 +120,7 @@
     return K.nav({ right: K.navBtn(I.compose, 'compose', {}, 'New message') }) + K.title('Messages') +
       K.search({ bind: 'query', value: s.query, placeholder: 'Search' }) + (items ? K.scroll(items) : empty);
   }
-  function chat(app, number, withBack) {
+  function chat(app, number) {
     const s = app.state, msgs = s.msgs[number], c = app.contacts.find(number), name = app.contacts.name(number);
     const hasPhone = app.modules().some((m) => m.id === 'phone');
     let body = '';
@@ -119,7 +136,7 @@
     }
     if (app.blocks.has(number)) body += `<div class="ms-blocked">${I.block}You blocked this number</div>`;
     const info = canBlock(app, number) ? `<button class="ch-info" data-act="info" data-number="${K.esc(number)}" data-hint="Info">${I.info}</button>` : '';
-    const head = `<div class="chat-h${info && hasPhone ? ' two' : ''}">${withBack ? `<button class="back" data-act="closeThread" data-hint="Back">${I.back}</button>` : ''}` +
+    const head = `<div class="chat-h${info && hasPhone ? ' two' : ''}"><button class="back" data-act="closeThread" data-hint="Back">${I.back}</button>` +
       `${K.avatar({ name: c ? name : '', size: 44, pic: c && c.picture, frame: c && c.pictureFrame })}<div class="ch-n">${K.esc(name)}</div>${hasPhone ? `<button class="ch-call" data-act="call" data-number="${K.esc(number)}" data-hint="Call">${CALL}</button>` : ''}${info}</div>`;
     const quick = app.console ? `<div class="quick">${QUICK.map((q) => `<button class="qr" data-act="quick" data-text="${K.esc(q)}" data-hint="Send">${K.esc(q)}</button>`).join('')}</div>` : '';
     return head + `<div class="scroll" data-scroll data-bottom><div>${body}</div></div>` + quick + K.composer({ bind: 'draft', value: s.draft, placeholder: 'Message', send: 'send' });
@@ -136,8 +153,15 @@
 
   WhipPhone.module({
     id: 'messages', name: 'Messages', version: '1.0.0', order: 20, dock: true, icon: GLYPH,
-    css: `
-.thread{display:flex;gap:11px;align-items:center;padding:9px 16px 9px 18px;width:100%;position:relative}
+    css: FL_CSS('messages') + `
+@container app (min-width:680px){
+.fl-m>.chat-h{padding-top:6px}
+.fl-m>.chat-h>.back{display:none}
+.thread{border-radius:16px;width:calc(100% - 12px);margin:0 6px}
+.thread+.thread::after{left:72px}
+}
+.thread{display:flex;gap:11px;align-items:center;padding:9px 16px 9px 18px;width:100%;position:relative;transition:background-color .15s}
+.thread:active{background:var(--bg2)}
 .thread+.thread::after{content:'';position:absolute;top:0;left:78px;right:0;border-top:.5px solid var(--sep)}
 .thread .t-main{flex:1;min-width:0}
 .thread .t-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -157,8 +181,10 @@
 .ms-p{font-size:14.5px;color:var(--text2);line-height:1.4;margin:0 2px 16px}
 .ms-btns{display:flex;gap:10px}
 .ms-btns .btn{flex:1}
-.m-messages .split>.main .chat-h{padding-top:6px}
 .m-messages .msgs .read{margin-top:2px}
+.quick{overflow-x:auto;scrollbar-width:none}
+.qr{flex:none}
+@container app (min-width:520px){.bub{max-width:min(76%,520px)}}
 `,
     state: () => ({ threads: [], loaded: false, open: null, msgs: {}, draft: '', drafts: {}, compose: null, query: '', sheet: null }),
 
@@ -196,17 +222,13 @@
       return `${n} unread from ${s.threads.filter((t) => t.unread).map((t) => app.contacts.name(t.number).split(' ')[0]).slice(0, 3).join(', ')}`;
     },
 
-    render(app, v) {
+    render(app) {
       const s = app.state;
       if (s.compose) return K.screen('compose', compose(app), { slide: true });
       const sh = s.open && s.sheet && s.sheet.number === s.open ? sheet(app) : '';   // (only over its own conversation)
-      if (v.size === 'tablet') {
-        const sel = s.open;   // all displays render at once, so never auto-open: that would open a chat on the phone too
-        const main = sel ? chat(app, sel, false) : K.empty({ icon: GLYPH, title: s.threads.length ? 'Pick a conversation' : 'No messages yet', action: { label: 'New message', act: 'compose' } });
-        return K.screen('split', K.split(list(app, sel), main, sel ? 'c' + sel : 'none') + sh);
-      }
-      if (s.open) return K.screen('c-' + s.open, chat(app, s.open, true) + sh, { slide: true });
-      return K.screen('list', list(app, null));
+      const sel = s.open;   // all displays render at once, so never auto-open: that would open a chat on the phone too
+      const main = sel ? chat(app, sel) : K.empty({ icon: GLYPH, title: s.threads.length ? 'Pick a conversation' : 'No messages yet', action: { label: 'New message', act: 'compose' } });
+      return K.screen('ms', fl(list(app, sel), main, sel ? 'c' + sel : 'none', !!sel) + sh);
     },
 
     actions: {

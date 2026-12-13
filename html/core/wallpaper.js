@@ -11,6 +11,16 @@ export const LAYER_W = 2048, LAYER_H = Math.round(LAYER_W / ASPECT);
 // (the same shape, kept faint: they drift as the phone opens). The folded phone shows the layer's right half, so every
 // one has colour there. Kept deep enough for the white clock and icons over them.
 export const PALETTES = {
+  // the default (plan 018): a desert day, hazy blue sky over warm sand, light enough for frosted glass over it
+  desert: { label: 'Desert',
+    base: [180, [[0, '#8fa9c0'], [0.3, '#b9c3c8'], [0.47, '#e2c7a4'], [0.55, '#c9a77c'], [0.75, '#a88c64'], [1, '#7c6848']]],
+    glows: [[0.7, 0.46, 0.4, '#f3b483', 0.55], [0.25, 0.5, 0.3, '#d99a76', 0.35], [0.5, 0.08, 0.5, '#a9c4dc', 0.5], [0.6, 0.85, 0.36, '#6f6a45', 0.35]],
+    float: [[0.72, 0.8, 0.18, '#8a7a50', 0.22]] },
+  // the Glass look's default (plan 018): deep blue lit with cyan, violet and a warm edge, like a modern phone's own
+  liquid: { label: 'Liquid',
+    base: [165, [[0, '#040a22'], [0.5, '#0b2470'], [1, '#2a1a6e']]],
+    glows: [[0.8, 0.3, 0.38, '#1e90ff', 0.8], [0.62, 0.78, 0.34, '#8a3cff', 0.7], [0.92, 0.92, 0.26, '#ff5a8a', 0.5], [0.26, 0.2, 0.3, '#00c2ff', 0.45]],
+    float: [[0.72, 0.5, 0.16, '#7fd6ff', 0.2]] },
   // NERP: the New Era wallpaper (the phone's default here): night ink lit by the server's gold
   newera: { label: 'New Era',
     base: [170, [[0, '#07080b'], [0.55, '#14161a'], [1, '#2e2208']]],
@@ -67,7 +77,7 @@ export const PALETTES = {
 };
 
 /** What a phone shows when it has none. */
-export const DEFAULT_WALLPAPER = 'newera';   // NERP: was 'dusk'
+export const DEFAULT_WALLPAPER = 'desert';   // NERP: was 'dusk', then 'newera' (gold) until plan 018
 
 /** The wallpapers before the gradients, saved on SIMs and phones: each shows the gradient closest to it. */
 const ALIASES = {
