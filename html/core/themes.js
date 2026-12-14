@@ -40,7 +40,7 @@ const GLASS = `
 export const THEMES = {
   glass: {
     name: 'Glass', note: 'iOS-style Liquid Glass: system colours, Inter, translucent chrome', osName: 'New Era', logo: true,
-    mark: newEraMark, wallpaper: 'desert', fontFace: INTER_FONT + CLOCK_FONT + NE_FONTS, css: GLASS,
+    mark: newEraMark, wallpaper: 'newera', fontFace: INTER_FONT + CLOCK_FONT + NE_FONTS, css: GLASS,
   },
 };
 export const DEFAULT_THEME = 'glass';   // the phone has one look (the theme plumbing stays so it can change in one place)

@@ -21,11 +21,15 @@ export const PALETTES = {
     base: [165, [[0, '#040a22'], [0.5, '#0b2470'], [1, '#2a1a6e']]],
     glows: [[0.8, 0.3, 0.38, '#1e90ff', 0.8], [0.62, 0.78, 0.34, '#8a3cff', 0.7], [0.92, 0.92, 0.26, '#ff5a8a', 0.5], [0.26, 0.2, 0.3, '#00c2ff', 0.45]],
     float: [[0.72, 0.5, 0.16, '#7fd6ff', 0.2]] },
-  // NERP: the New Era wallpaper (the phone's default here): night ink lit by the server's gold
+  // NERP: the New Era wallpaper (the phone's default here): black satin with a ribbon of gold silk and fine glints, drawn
+  // by silk() below (not glows: blurred blobs read as smudged paint). `base` and `glows` only feed the swatch.
   newera: { label: 'New Era',
-    base: [170, [[0, '#07080b'], [0.55, '#14161a'], [1, '#2e2208']]],
-    glows: [[0.78, 0.84, 0.4, '#d4a017', 0.7], [0.2, 0.3, 0.32, '#8a6212', 0.5], [0.62, 0.16, 0.24, '#f5c542', 0.28]],
-    float: [[0.7, 0.62, 0.16, '#fff3b0', 0.14]] },
+    base: [150, [[0, '#050506'], [0.5, '#0d0b08'], [1, '#2a1f0b']]],
+    glows: [],
+    paint: (g) => paintSilk(g), paintNear: (g) => paintGlints(g),
+    swatch: 'radial-gradient(ellipse 60% 14% at 62% 66%, rgba(255,228,160,.55), transparent 70%), '
+      + 'linear-gradient(155deg, rgba(0,0,0,0) 40%, rgba(212,160,23,.55) 62%, rgba(0,0,0,0) 80%), '
+      + 'linear-gradient(150deg, #050506, #0d0b08 50%, #2a1f0b)' },
   dusk: { label: 'Dusk',
     base: [165, [[0, '#1b1446'], [0.55, '#5b2a86'], [1, '#c2416b']]],
     glows: [[0.78, 0.86, 0.42, '#ff8a4c', 0.85], [0.22, 0.58, 0.34, '#ff5fa2', 0.55], [0.62, 0.18, 0.3, '#6c4cff', 0.45]],
@@ -77,7 +81,7 @@ export const PALETTES = {
 };
 
 /** What a phone shows when it has none. */
-export const DEFAULT_WALLPAPER = 'desert';   // NERP: was 'dusk', then 'newera' (gold) until plan 018
+export const DEFAULT_WALLPAPER = 'newera';   // NERP: was 'dusk', 'newera' (gold blobs), 'desert' (plan 018); now the gold silk
 
 /** The wallpapers before the gradients, saved on SIMs and phones: each shows the gradient closest to it. */
 const ALIASES = {
@@ -129,7 +133,128 @@ function addGrain(g) {
   g.fillStyle = g.createPattern(grain, 'repeat'); g.fillRect(0, 0, LAYER_W, LAYER_H);
 }
 
+// ---- THE GOLD SILK (newera) ----------------------------------------------------------------------------------------
+// A satin ribbon, drawn as ~70 wide, overlapping strands (hair-thin ones alias into lines on the phone's small screen) that follow a curve and twist about it: where the twist turns the
+// strands bunch into the bright creases silk has, and the light on each strand (dark amber to pale champagne) comes
+// from the twist's angle. Over it a soft sheen, a vignette, and glints: tiny stars, with a few large ones on the near
+// layer (they drift against the silk as the phone opens). Fixed seeds: the same picture every time.
+const rng = (seed) => () => {
+  seed = (seed + 0x6D2B79F5) >>> 0; let t = seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+const DEEP = [96, 64, 14], GOLD = [214, 164, 52], PALE = [255, 238, 188];
+const bez = (p, u) => {
+  const a = 1 - u, b = a * a * a, c = 3 * a * a * u, d = 3 * a * u * u, e = u * u * u;
+  return [b * p[0][0] + c * p[1][0] + d * p[2][0] + e * p[3][0], b * p[0][1] + c * p[1][1] + d * p[2][1] + e * p[3][1]];
+};
+// the ribbons: centre line (fractions of the layer), width (of the height), twist [amplitude, turns, phase], light
+// angle, strand count, brightness. The first is the one the cover display shows (its lower middle).
+const SILK = [
+  { pts: [[-0.12, 0.99], [0.30, 0.86], [0.62, 0.78], [1.14, 0.36]], w: 0.15, twist: [1.15, 1.35, 0.4], light: 0.9, n: 42, k: 1 },
+  { pts: [[0.05, 1.20], [0.42, 1.02], [0.78, 1.00], [1.14, 0.80]], w: 0.09, twist: [0.9, 1.7, 2.2], light: 1.3, n: 26, k: 0.55 },
+];
+const strandAt = (s, u, t) => {
+  const [x0, y0] = bez(s.pts, u), [x1, y1] = bez(s.pts, Math.min(1, u + 0.002)), [x2, y2] = bez(s.pts, Math.max(0, u - 0.002));
+  let tx = (x1 - x2) * LAYER_W, ty = (y1 - y2) * LAYER_H;
+  const len = Math.hypot(tx, ty) || 1; tx /= len; ty /= len;
+  const th = t * (Math.PI / 2) * 0.97 + s.twist[0] * Math.sin(Math.PI * 2 * s.twist[1] * u + s.twist[2]);
+  const wid = s.w * LAYER_H * (0.3 + 0.7 * Math.pow(Math.sin(Math.PI * u), 0.6)), off = wid * Math.sin(th);
+  return { x: x0 * LAYER_W - ty * off, y: y0 * LAYER_H + tx * off, th };
+};
+
+function paintSilk(g) {
+  const W = LAYER_W, H = LAYER_H;
+  const bg = g.createLinearGradient(0, 0, W * 0.6, H);
+  bg.addColorStop(0, '#050506'); bg.addColorStop(0.55, '#0b0a08'); bg.addColorStop(1, '#15100a');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter';
+  for (const s of SILK) {
+    // the ribbon's own light on the dark around it: a wide, faint stroke along the centre line
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const [wk, ak] of [[1.1, 0.025], [0.8, 0.03], [0.5, 0.035]]) {     // three widths: a soft edge without a blur
+      g.strokeStyle = `rgba(150,100,24,${(ak * s.k).toFixed(3)})`; g.lineWidth = s.w * H * wk;
+      g.beginPath();
+      for (let i = 0; i <= 40; i++) { const [x, y] = bez(s.pts, i / 40); i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H); }
+      g.stroke();
+    }
+    g.lineCap = 'butt';                        // round caps double up at every joint and read as dots
+    const steps = 110;
+    for (let k = 0; k < s.n; k++) {
+      const t = -1 + 2 * (k + 0.5) / s.n;
+      let prev = strandAt(s, 0, t);
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps, p = strandAt(s, u, t);
+        const lit = Math.pow(0.5 + 0.5 * Math.cos(p.th - s.light), 3);
+        const taper = Math.min(1, u / 0.1, (1 - u) / 0.1);
+        const a = (0.02 + 0.25 * Math.pow(lit, 1.5)) * taper * s.k;
+        const [r, gg, b] = lit < 0.5 ? mix(DEEP, GOLD, lit * 2) : mix(GOLD, PALE, (lit - 0.5) * 2);
+        g.strokeStyle = `rgba(${r},${gg},${b},${a.toFixed(3)})`; g.lineWidth = 16;
+        g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke();
+        prev = p;
+      }
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+  // a soft sheen across the whole, then the vignette that lets the clock and the dock sit on dark
+  const sh = g.createLinearGradient(W * 0.2, H, W * 0.9, H * 0.25);
+  sh.addColorStop(0, 'rgba(255,214,128,0)'); sh.addColorStop(0.5, 'rgba(255,214,128,0.05)'); sh.addColorStop(1, 'rgba(255,214,128,0)');
+  g.fillStyle = sh; g.fillRect(0, 0, W, H);
+  const vg = g.createRadialGradient(W * 0.62, H * 0.62, H * 0.2, W * 0.5, H * 0.5, W * 0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.62)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  const top = g.createLinearGradient(0, 0, 0, H * 0.38);
+  top.addColorStop(0, 'rgba(0,0,0,0.55)'); top.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = top; g.fillRect(0, 0, W, H * 0.38);
+  glints(g, rng(7), 260, 1, 2.4, 0.14, 0.7, 16, 22, 64, 0.55);
+}
+
+/** The near layer: a few large glints (transparent canvas). */
+function paintGlints(g) { glints(g, rng(21), 0, 0, 0, 0, 0, 0, 14, 110, 0.9); }
+
+/** `dust` pinpoints (radius r0..r1, alpha a0..a1) then `stars` four-point glints (size s0..s1, up to alpha a), put on the
+ *  lit strands of the first ribbon (and a few at random), where silk catches light. */
+function glints(g, rand, dust, r0, r1, a0, a1, stars, s0, s1, a) {
+  const spot = () => {
+    const s = SILK[rand() < 0.8 ? 0 : 1], u = 0.15 + 0.75 * rand();
+    let best = null;
+    for (let tries = 0; tries < 6; tries++) {          // the brightest of a few strands: glints sit on the creases
+      const p = strandAt(s, u, -1 + 2 * rand()), lit = 0.5 + 0.5 * Math.cos(p.th - s.light);
+      if (!best || lit > best.lit) best = { x: p.x, y: p.y, lit };
+    }
+    return best;
+  };
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < dust; i++) {
+    const p = rand() < 0.75 ? spot() : { x: rand() * LAYER_W, y: rand() * LAYER_H, lit: 0.3 };
+    const r = r0 + (r1 - r0) * rand() * rand(), al = a0 + (a1 - a0) * rand() * p.lit;
+    const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2.2);
+    gr.addColorStop(0, `rgba(255,236,180,${al.toFixed(3)})`); gr.addColorStop(1, 'rgba(255,214,128,0)');
+    g.fillStyle = gr; g.fillRect(p.x - r * 2.2, p.y - r * 2.2, r * 4.4, r * 4.4);
+  }
+  const n = dust ? stars : 9;
+  for (let i = 0; i < n; i++) {
+    const p = spot(), size = s0 + (s1 - s0) * rand() * rand(), al = a * (0.45 + 0.55 * p.lit);
+    const halo = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, size * 0.5);
+    halo.addColorStop(0, `rgba(255,232,170,${(al * 0.5).toFixed(3)})`); halo.addColorStop(1, 'rgba(255,214,128,0)');
+    g.fillStyle = halo; g.fillRect(p.x - size, p.y - size, size * 2, size * 2);
+    for (const [dx, dy, len] of [[1, 0, 1], [0, 1, 0.85], [0.7071, 0.7071, 0.3], [0.7071, -0.7071, 0.3]]) {
+      const l = size * len, ln = g.createLinearGradient(p.x - dx * l, p.y - dy * l, p.x + dx * l, p.y + dy * l);
+      ln.addColorStop(0, 'rgba(255,240,200,0)'); ln.addColorStop(0.5, `rgba(255,244,214,${al.toFixed(3)})`); ln.addColorStop(1, 'rgba(255,240,200,0)');
+      g.strokeStyle = ln; g.lineWidth = Math.max(1.2, size * 0.045);
+      g.beginPath(); g.moveTo(p.x - dx * l, p.y - dy * l); g.lineTo(p.x + dx * l, p.y + dy * l); g.stroke();
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+
 function drawGradient(pal) {
+  if (pal.paint) {
+    const c = canvas(), g = c.getContext('2d');
+    pal.paint(g); addGrain(g);
+    return c;
+  }
   const c = canvas(), g = c.getContext('2d');
   const [angle, stops] = pal.base;
   const lin = g.createLinearGradient(...lineFor(angle, LAYER_W, LAYER_H));
@@ -142,6 +267,7 @@ function drawGradient(pal) {
 
 function drawFloat(pal) {
   const c = canvas(), g = c.getContext('2d');
+  if (pal.paintNear) pal.paintNear(g);
   for (const gl of pal.float || []) glow(g, gl);
   return c;
 }
@@ -203,4 +329,4 @@ function cssOf(pal) {
   parts.push(`linear-gradient(${angle}deg, ${stops.map(([o, col]) => `${col} ${pct((o * L + shift) / Lc)}`).join(', ')})`);
   return parts.join(', ');
 }
-for (const pal of Object.values(PALETTES)) pal.css = cssOf(pal);
+for (const pal of Object.values(PALETTES)) pal.css = pal.swatch || cssOf(pal);
