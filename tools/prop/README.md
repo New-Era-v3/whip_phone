@@ -53,6 +53,17 @@ powershell -NoProfile -File "resources\[whip]\whip_phone\tools\prop\ycd_to_bin.p
 Copy-Item "resources\[whip]\whip_phone\tools\prop\out\nerp_duo_anims.ycd" "resources\[whip]\whip_phone\stream_enhanced\"
 ```
 
+- **See the clips in seconds, then in the game.** `python -I "resources\[whip]\whip_phone\tools\prop\sheet.py" <clip|all> [frames=6] [size=360]`
+  renders the clip's frames from three sides (in front, from the right, over the shoulder) into
+  `shots\sheet\<clip>.png` (git-ignored: the pictures show the game's ped; Blender 5.2 and Pillow). In the game,
+  `/phoneprop scrub <clip> <0..1>` freezes a clip at a phase with the lid where it belongs (`scrub off` lets go), and the
+  local harness's `film.sh` steps it and photographs each step (`bash $HARN/ctl.sh cmd 'phoneprop scrub unfold @T@'`).
+  `CLOSE=1 python -I ...\sheet.py <clip> 2 640` renders close-ups around the phone instead (eyes, ped's left, front, above): a
+  thumb or fingertip through the glass shows in the "above" row as a bump on the screen.
+- **The head and the shoulders are keyed too** (`anim_rig.py`, THE HEAD AND THE SHOULDERS): the clavicle follows the
+  hand and the neck and head turn toward the screen, as Rockstar's own phone clips do; arms alone left the head staring
+  ahead. The first-person camera is on the head bone, so it tips with it (the stock first-person phone clips leave the
+  head alone): tune `LOOK_SHARE` / `LOOK_PITCH` or key less head in the idles if that feels wrong.
 - **The ped** is `mp_m_freemode_01.yft` read straight from the game's archives
   (`x64v.rpf\models\cdimages\streamedpeds_mp.rpf`; legacy GTA V's, found at `D:\SteamLibrary\steamapps\common\Grand Theft Auto V`
   on this PC, or `--game`, or Sollumz's saved game folder). Its bones keep their real tags (PH_R_Hand 28422,
