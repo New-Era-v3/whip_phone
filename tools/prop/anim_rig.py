@@ -19,8 +19,9 @@ which every action keys, so switching the action shows the lid where the game wi
 THE ROUGH PASS is made by solving the arms (two-bone IK with a pole, hand orientation exact, the hand's twist given to
 the forearm) to where a small pose table puts the phone: in front of the eyes (shut, or open in both hands), at the
 right hip pocket, at the right ear. During unfold and fold the left hand is solved onto the lid's free edge as the
-hinge turns, so it holds the lid all the way. Only the arm, hand and finger bones and the clavicles are keyed: the
-spine, the neck and the legs are left to whatever else the ped plays (the clips run upper body, flag 49).
+hinge turns, so it holds the lid all the way. Only the arms, hands, fingers, clavicles, neck and head are keyed (the
+neck and head turn to the phone, the shoulder rides toward the hand: THE HEAD AND THE SHOULDERS): the spine and the legs
+are left to whatever else the ped plays (the clips run upper body, flag 49).
 """
 import math
 import os
@@ -51,14 +52,14 @@ GAME_GUESSES = (
 # GRIP_AT and FINGERS 'shut' were searched against the ped's hand mesh (no vertex through the glass or the free edge,
 # fingertips round the spine, the screen uncovered: owner feedback 2026-12-12; the palm-centred grip put the thumb
 # through the screen and the fingers in the air past the top edge).
-PALM = 0.022          # PH_L_Hand to the palm's skin, along the palm's normal (metres; the hand mesh): the left grip
+PALM = 0.026          # PH_L_Hand to the palm's skin, along the palm's normal (metres; the hand mesh): the left grip
 GRIP_YAW = 35.0       # degrees the fingers point up from straight across the phone
 GRIP_AT = (0.027, 0.053, -0.033)   # the main half's back centre in PH_R_Hand's frame: x along the fingers, y toward
                                    # the thumb, z out of the back of the hand (the palm faces -z)
 # The left hand on the open lid: palm on the lid's back near its free edge, fingers up, thumb round the edge in front.
-LEFT_IN = 0.035       # palm centre this far in from the lid's free edge
-LEFT_DOWN = 0.03      # and this far below the phone's middle
-LEFT_YAW = 40.0       # fingers this many degrees from straight up, toward the hinge
+LEFT_IN = 0.012       # palm centre this far in from the lid's free edge
+LEFT_DOWN = -0.012    # and this far below the phone's middle (negative: above it; clears the right hand's fingers)
+LEFT_YAW = 8.0        # fingers this many degrees from straight up, toward the hinge (more crossed the right hand's)
 
 # ---- THE CLIPS -------------------------------------------------------------------------------------------------------
 # name: (frames, loops). Clip phase = frame / frames. The sync windows are frames, and must match
@@ -96,11 +97,24 @@ FINGERS = {
     'shut': (THUMB_HOOK, (41, -10, -10), (49, -10, -10), (59, -10, -10), (70, -10, -10)),   # round the spine
     'open': (THUMB_HOOK, (-10, -16, -12), (-10, -16, -12), (-8, -14, -10), (-6, -12, -10)),   # flat behind the lid
     'ear': (THUMB_HOOK, (14, 20, 14), (16, 22, 14), (18, 24, 14), (20, 24, 14)),
-    'grip': ((22, 26, 16), (-8, -14, -10), (-8, -14, -10), (-6, -12, -8), (-4, -10, -8)),   # thumb round the edge
+    'grip': ((6, 10, 6), (-8, -14, -10), (-8, -14, -10), (-12, -18, -12), (-12, -18, -12)),   # thumb round the edge
     'relaxed': ((10, 12, 8), (14, 20, 16), (18, 24, 18), (22, 26, 18), (24, 28, 18)),
 }
 TYPING_TAP = 16.0          # extra thumb flexion at the bottom of a tap
 TYPING_TAPS = 4            # taps per hand per loop (2 s)
+
+# ---- THE HEAD AND THE SHOULDERS ------------------------------------------------------------------------------------
+# The stock phone clips (cellphone@, dumped from the game with CodeWalker) do not only move the arm: every one also keys
+# the clavicle, the spine, the neck and the head, so the person looks AT the phone and the shoulder rides up with the
+# hand. Arms alone left the head staring ahead with the phone at the chin, and the arm's open end showing at the shoulder.
+LOOK_SHARE = 0.6           # of the way the phone is from straight ahead, how far the head turns to it (eyes do the rest)
+LOOK_PITCH = (-26.0, 8.0)  # the most the head tips (degrees; down is negative) ...
+LOOK_YAW = 28.0            # ... and turns (toward the phone, either way)
+NECK_SHARE = 0.4           # of that, the neck's (the head turns the rest)
+CALL_TILT = 7.0            # the head leans to the shut phone at the ear (degrees, toward the right shoulder)
+SWAY = 0.7                 # the idles' breathing: the head nods this much (degrees) over a loop
+CLAV_FOLLOW = 0.25         # the clavicle turns this fraction of the way toward the hand ...
+CLAV_MAX = 14.0            # ... but never more than this (degrees)
 
 
 def log(*a):
@@ -227,6 +241,13 @@ class Body:
 
 def fmt(v):
     return '(' + ', '.join('%.3f' % x for x in v) + ')'
+
+
+def rotate_about(pivot, q):
+    """A transform turning space by quaternion q about the point pivot (apply it with `@` on the left)."""
+    m = q.to_matrix().to_4x4()
+    m.translation = pivot - q @ pivot
+    return m
 
 
 def frame_from(x, y, z, pos):
@@ -366,12 +387,20 @@ class Poser:
             return b.matrix_local.copy()
         return self.world(pose, b.parent.name) @ rel_rest(self.arm, name)
 
-    def solve_arm(self, pose, s, ph_target, pole, prev_twist, clamp=True):
+    def solve_arm(self, pose, s, ph_target, pole, prev_twist, clamp=True, follow=True):
         clav, ua, fa, hand = ('SKEL_%s_%s' % (s, n) for n in ('Clavicle', 'UpperArm', 'Forearm', 'Hand'))
-        pose[clav] = self.world(pose, clav)
-        S = (pose[clav] @ rel_rest(self.arm, ua)).translation
         hand_m = ph_target @ self.ph[s].inverted()
         hrot, W = hand_m.to_3x3(), hand_m.translation.copy()
+        pose[clav] = self.world(pose, clav)
+        if follow:
+            # the shoulder rides toward the hand (CLAV_FOLLOW of the way, at most CLAV_MAX degrees): turning the
+            # clavicle about its inner end, which also gives the arm the reach the shoulder would have taken
+            c = pose[clav].translation
+            q = (((pose[clav] @ rel_rest(self.arm, ua)).translation - c).normalized()).rotation_difference(
+                (W - c).normalized())
+            k = min(CLAV_FOLLOW, math.radians(CLAV_MAX) / max(q.angle, 1e-6))
+            pose[clav] = rotate_about(c, Quaternion().slerp(q, k)) @ pose[clav]
+        S = (pose[clav] @ rel_rest(self.arm, ua)).translation
         L1, L2 = self.L1[s], self.L2[s]
         dv = W - S
         d = dv.length
@@ -451,7 +480,7 @@ def check_rest(poser):
         W = rest(arm, 'SKEL_%s_Hand' % s).translation
         u = (W - S).normalized()
         pole = (elbow - S) - u * (elbow - S).dot(u)
-        poser.solve_arm(pose, s, ph, pole.normalized(), 0.0, clamp=False)
+        poser.solve_arm(pose, s, ph, pole.normalized(), 0.0, clamp=False, follow=False)
         errs = []
         for n in ('UpperArm', 'Forearm', 'Hand'):
             name = 'SKEL_%s_%s' % (s, n)
@@ -492,7 +521,7 @@ class Clips:
 
     def pocket(self, half_w):
         B = self.b
-        c = self.S['R'] + B.U * -0.50 + B.F * 0.12 + B.R * 0.03
+        c = self.S['R'] + B.U * -0.44 + B.F * 0.16 + B.R * 0.03
         y = B.R                                       # the screen toward the thigh, the back toward the palm
         top = B.U
         x = y.cross(top)
@@ -521,6 +550,43 @@ class Clips:
 
     def left_on_lid(self, P, t):
         return P @ hinge(t) @ self.lgrip.inverted()
+
+    def look(self, P, fold, weight, roll, nod, half_w):
+        """The neck and the head turned toward the phone's screen (P the prop origin, fold 0..1): `weight` 0..1 of the
+        look, `roll` degrees of lean toward the right shoulder, `nod` degrees of extra pitch (the breathing). Returns
+        the two bones' local rotations."""
+        B, arm = self.b, self.arm
+        x = P.to_3x3().col[0]
+        g = (P.translation + x * (half_w / 2.0) * (1.0 - fold) - B.eye).normalized()
+        yaw = math.degrees(math.atan2(g.dot(B.R), g.dot(B.F)))
+        pitch = math.degrees(math.asin(max(-1.0, min(1.0, g.dot(B.U)))))
+        yaw = max(-LOOK_YAW, min(LOOK_YAW, yaw * LOOK_SHARE * weight))
+        pitch = max(LOOK_PITCH[0], min(LOOK_PITCH[1], pitch * LOOK_SHARE * weight)) + nod
+
+        def turn(share):    # yaw about up (to the right is clockwise from above), pitch about right, roll about forward
+            return (Quaternion(B.U, math.radians(-yaw * share)) @ Quaternion(B.R, math.radians(pitch * share))
+                    @ Quaternion(B.F, math.radians(roll * share)))
+        neck, head = 'SKEL_Neck_1', 'SKEL_Head'
+        pn, ph = rest(arm, neck).translation, rest(arm, head).translation
+        rn = rotate_about(pn, turn(NECK_SHARE))
+        pose = {neck: rn @ rest(arm, neck), head: rn @ rotate_about(ph, turn(1.0 - NECK_SHARE)) @ rest(arm, head)}
+        return {n: self.p.basis(pose, n) for n in (neck, head)}, (yaw, pitch)
+
+    def look_weight(self, clip, f, n):
+        """How much the person looks at the phone in this clip at frame f (0 straight ahead .. 1 at the screen)."""
+        if clip == 'take_out':
+            return 0.5 * ramp(f, 0.3 * n, n)
+        if clip == 'put_away':
+            return 0.5 * (1.0 - ramp(f, 0, 0.6 * n))
+        if clip == 'closed_idle':
+            return 0.5
+        if clip == 'unfold':
+            return 0.5 + 0.5 * ramp(f, 0, n)
+        if clip == 'fold':
+            return 1.0 - 0.5 * ramp(f, 0, n)
+        if clip == 'call_ear':
+            return 0.0
+        return 1.0                                  # open_idle, typing
 
     def state(self, clip, f, n, half_w):
         """The pose at frame f: phone (prop origin, world), fold, left PH target or None, finger shapes, thumb tap."""
@@ -582,6 +648,7 @@ class Clips:
             frames = sorted(set(list(range(0, n + 1, step)) + [n]))
             twist = {'R': 0.0, 'L': 0.0}
             most = {'R': 0.0, 'L': 0.0}
+            aimed = [0.0, 0.0]            # the most the head turned / tipped, degrees
             prevq = {}
             for f in frames:
                 st = self.state(clip, f, n, half_w)
@@ -601,6 +668,11 @@ class Clips:
                         quats[name] = p.basis(pose, name)
                     shape = st['fingers_r'] if s == 'R' else st['fingers_l']
                     quats.update(p.finger_basis(s, shape, st['tap'][0 if s == 'R' else 1]))
+                nod = SWAY * math.sin(2.0 * math.pi * f / n) if loops and clip != 'call_ear' else 0.0
+                head_q, aim = self.look(st['P'], st['fold'], self.look_weight(clip, f, n),
+                                        CALL_TILT if clip == 'call_ear' else 0.0, nod, half_w)
+                quats.update(head_q)
+                aimed[0], aimed[1] = max(aimed[0], abs(aim[0])), max(aimed[1], abs(aim[1]))
                 for name, q in quats.items():
                     if name in prevq and prevq[name].dot(q) < 0:
                         q.negate()
@@ -623,9 +695,9 @@ class Clips:
             arm.animation_data.action = None
             for pb in arm.pose.bones:
                 pb.rotation_quaternion = Quaternion()
-            log('clip %-11s %3d frames (%.2f s)%s, %d keys per bone, bones %d, forearm twist up to R %.0f / L %.0f deg' % (
+            log('clip %-11s %3d frames (%.2f s)%s, %d keys per bone, bones %d, forearm twist up to R %.0f / L %.0f deg, head up to %.0f turn / %.0f tip' % (
                 clip, n, n / FPS, ' loop' if loops else '', len(frames), len(quats),
-                math.degrees(most['R']), math.degrees(most['L'])))
+                math.degrees(most['R']), math.degrees(most['L']), aimed[0], aimed[1]))
 
 
 # ---- 6. the scene ----------------------------------------------------------------------------------------------------
