@@ -4,17 +4,16 @@ Config = {}
 -- reaches only players who have not bound the key yet.
 Config.OpenKey = 'F3'
 
--- How the phone is shown. 'nui': the screen overlay (the 3D Duo in the corner of the screen), as it has always been.
--- 'prop': the Duo is a real phone in the character's hand and its screen is drawn on it (plan 015). Until that is
--- finished and tested, keep 'nui'.
-Config.PhoneMode = 'nui'
+-- How the phone is shown. 'prop' (the default): the Duo is a real phone in the character's hand and its screen is drawn
+-- on it (plan 015). 'nui': the screen overlay (the 3D Duo in the corner of the screen), as it was before.
+Config.PhoneMode = 'prop'
 
 -- PROP MODE ONLY. The camera while the phone has focus: over the right shoulder, looking at the screen in use, zoomed
 -- so the screen fills `fill` of the picture's height. back / side / up: metres from the head, behind it, to its right,
 -- above it. `seat` is used in a vehicle (a passenger: a driver gets no focus). Tune by eye in game.
 Config.PropCam = {
     phone  = { back = 0.30, side = 0.16, up = 0.10, fill = 0.55 },
-    tablet = { back = 0.34, side = 0.18, up = 0.12, fill = 0.55 },
+    tablet = { back = 0.20, side = 0.42, up = 0.34, fill = 0.50 },
     seat   = { back = 0.08, side = 0.14, up = 0.06, fill = 0.50 },
 }
 

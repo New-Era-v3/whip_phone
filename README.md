@@ -6,8 +6,9 @@ another resource.
 
 ## Features
 
-- **A phone that folds.** The Duo sits in the bottom-right corner as a phone and unfolds into a tablet in the middle of
-  the screen.
+- **A phone in your hand.** The Duo comes out of your pocket into your hand, its screen drawn on the phone itself, and
+  unfolds into a tablet that both hands hold. Others see you holding it. (`Config.PhoneMode = 'nui'` brings back the
+  old screen overlay, with the phone in the bottom-right corner.)
 - **Calls.** Players call each other over [whip_voice](https://github.com/WHIPFX/whip_voice) and talk with their usual
   key. On speaker, the people around the phone join the call.
 - **SIM cards.** A phone number lives on its SIM card. Put a SIM in any phone and you call and text as that number,
@@ -85,6 +86,10 @@ or a Director reward, gets a number when it's first put in a phone.
 Players can rebind these in GTA's **Settings > Key Bindings > FiveM**. The phone is also on the F1 wheel and, on a
 controller, on D-pad up.
 
+With the phone in the hand, **click** it to use it (the camera moves in on the screen); **right-click**, or
+**Backspace** when no text box is open, lowers it again without putting it away. Driving, you can hold it but not
+unfold it.
+
 The phone works with the mouse, or with the arrow keys, **Enter**, and **Esc** or **Backspace** to go back. On a
 controller, **Y** folds and unfolds it; with the mouse, use the fold button in Control Centre (the status bar's
 icons). Players can keep walking while the phone is out.
@@ -105,6 +110,7 @@ icons). Players can keep walking while the phone is out.
 
 | Settings | What they control |
 | --- | --- |
+| `PhoneMode` | `'prop'` (the default): the phone in the player's hand. `'nui'`: the screen overlay |
 | `OpenKey`, `AnswerKey`, `DeclineKey` | The default keys |
 | `PhoneSize` | The folded phone's height, as a share of the screen |
 | `Modules`, `DeveloperApps` | Which apps load, for everyone and for developers |
