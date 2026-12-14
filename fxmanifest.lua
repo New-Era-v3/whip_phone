@@ -40,6 +40,7 @@ server_scripts {
     'server/sim.lua',         -- which phone and which SIM a player is using
     'server/items.lua',       -- the phone and SIM card items
     'server/main.lua',        -- exports: Notify, Push, Open, Close, SetSession, ReloadCache
+    'server/others.lua',      -- prop mode: the hand-held phone's player bag, written for the owner (client/others.lua)
     'server/contract.lua',    -- the phone's data: session, settings, contacts, messages, the SIM page
     'server/calls.lua',       -- calls and Recents
     'server/payphones.lua',   -- NERP: payphone calls for nerp_smallresources (Calls.dial, a service number)

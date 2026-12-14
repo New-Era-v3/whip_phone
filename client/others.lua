@@ -2,8 +2,8 @@
 -- live screen (a DUI on nerp_duo_live, client/prop.lua). Everyone else sees nerp_duo, its screens the baked lock-screen
 -- wallpaper, held as the owner holds it: shut, open, or at the ear, and lit in the open app's colour.
 --
--- ONE SMALL STATE BAG, NOTHING PER FRAME ON THE NETWORK. The owner's game writes its player bag `whip_phone:hand` only
--- when it changes: { s = 'closed' | 'open' | 'ear', a = '#rrggbb' | nil }, nil while the phone is pocketed. `a` (the
+-- ONE SMALL STATE BAG, NOTHING PER FRAME ON THE NETWORK. The server writes the owner's player bag `whip_phone:hand`
+-- (server/others.lua) when the owner's game says it changed: { s = 'closed' | 'open' | 'ear', a = '#rrggbb' | nil }, nil while the phone is pocketed. `a` (the
 -- open app's colour, html/core/screen_pocket.js) only while open. The ped's clips are already seen by everyone (the
 -- owner's TaskPlayAnim is networked), so the lid follows the other player's left hand here as it does on their screen:
 -- during their unfold / fold clip, the hinge is read from the clip's phase (Config.PropAnims' sync windows).
@@ -43,14 +43,14 @@ local function smooth(x)
 end
 local function ease(t) return t < 0.5 and 2.0 * t * t or 1.0 - (-2.0 * t + 2.0) ^ 2 / 2.0 end
 
--- ---------------------------------------------------------------- the owner: write the bag on a change
+-- ---------------------------------------------------------------- the owner: tell the server on a change (server/others.lua writes the bag)
 local published = nil   -- json of the value last written ('null' when none)
 
 local function publish(v)
     local key = json.encode(v)
     if key == published then return end
     published = key
-    LocalPlayer.state:set(KEY, v, true)
+    TriggerServerEvent('whip_phone:hand', v and v.s or 'none', v and v.a or '')
 end
 
 CreateThread(function()
@@ -231,5 +231,4 @@ end)
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     for sid in pairs(shown) do remove(sid) end
-    if published ~= nil and published ~= 'null' then LocalPlayer.state:set(KEY, nil, true) end
 end)
