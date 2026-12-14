@@ -389,7 +389,12 @@ RegisterNUICallback('keys', function(data, cb)
     end
 end)
 
-exports('RunApp', function(id, args) return runApp(id, args) end)
+-- (an export cuts its returns at the first nil: `false, why` is what an outside caller can read)
+exports('RunApp', function(id, args)
+    local result, why = runApp(id, args)
+    if result == nil then return false, why end
+    return result
+end)
 exports('IsHeld', function() return forced ~= nil end)
 
 -- (The skill check games and the Skill Check Tester play through runApp: client/skillgames.lua.)
