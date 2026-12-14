@@ -20,6 +20,7 @@ local catcherHit = false   -- the NUI page was told the ray is on the screen (it
 local cursorShown = false  -- the page was told to draw its cursor
 local downSent = false     -- a left button went down on the screen and has not come up
 local typing = false       -- a text field on the page has the keys (client/main.lua 'typing')
+local seen = { pointer = 0, button = 0, key = 0 }   -- posts from the catcher (for /phoneprop state)
 
 local function clamp01(v) v = tonumber(v) return v and math.max(0.0, math.min(1.0, v)) or nil end
 
@@ -91,6 +92,7 @@ function PropInput.setTyping(on) typing = on == true end
 -- ---------------------------------------------------------------- from the NUI page (html/core/catcher.js)
 RegisterNUICallback('propPointer', function(data, cb)
     cb({})
+    seen.pointer = seen.pointer + 1
     if type(data) ~= 'table' then return end
     local x, y = clamp01(data.x), clamp01(data.y)
     if x and y then nx, ny = x, y end
@@ -98,6 +100,7 @@ end)
 
 RegisterNUICallback('propButton', function(data, cb)
     cb({})
+    seen.button = seen.button + 1
     if type(data) ~= 'table' or not Focus.isOn() then return end
     local button, down = tonumber(data.button), data.down == true
     if button == 2 then
@@ -127,6 +130,7 @@ end)
 
 RegisterNUICallback('propKey', function(data, cb)
     cb({})
+    seen.key = seen.key + 1
     if type(data) ~= 'table' or type(data.key) ~= 'string' or not Focus.isOn() then return end
     local down = data.down == true
     if data.key == 'Backspace' and not typing then
@@ -138,6 +142,13 @@ RegisterNUICallback('propKey', function(data, cb)
         ['repeat'] = data['repeat'] == true, shift = data.shift == true, ctrl = data.ctrl == true, alt = data.alt == true,
     })
 end)
+
+--- One line for /phoneprop state: what reached Lua from the catcher, and where the ray last met the screen.
+function PropInput.debug()
+    return ('ptr=%d btn=%d key=%d at=%s hit=%s down=%s dui=%s'):format(seen.pointer, seen.button, seen.key,
+        nx and ('%.2f,%.2f'):format(nx, ny) or '-', hit and ('%d,%d'):format(hit.x, hit.y) or '-',
+        tostring(downSent), tostring(Prop.dui() ~= nil))
+end
 
 -- ---------------------------------------------------------------- the screen page's bridge (screen_bridge.js)
 -- Its first post, sent both ways at once: whichever answers is the way it uses.

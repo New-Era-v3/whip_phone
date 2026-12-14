@@ -33,6 +33,7 @@ local view = 'phone'    -- the display the hands hold ('phone' shut, 'tablet' op
 local typing = false
 local hold = nil        -- a looped clip asked for by name (PropAnim.play), kept instead of the display's idle
 local run = 0           -- one per sequence (take out, a fold, put away): a newer one ends the older one's thread
+local frozen = nil      -- the clip a developer's scrub holds at speed 0 (PropAnim.scrub)
 
 local function cfg() return Config.PropAnims end
 local function dict() return (cfg() or {}).dict or 'nerp_duo_anims' end
@@ -198,6 +199,10 @@ end
 ---@return boolean
 function PropAnim.play(clip)
     if not PropAnim.active() or not Prop.isHeld() then return false end
+    if frozen then
+        SetEntityAnimSpeed(PlayerPedId(), dict(), frozen, 1.0)
+        frozen = nil
+    end
     if clip == 'unfold' or clip == 'fold' then return PropAnim.toView(clip == 'unfold' and 'tablet' or 'phone') end
     if clip ~= nil and not IDLES[clip] and clip ~= 'take_out' and clip ~= 'put_away' then return false end
     run = run + 1
@@ -209,12 +214,42 @@ function PropAnim.play(clip)
     return true
 end
 
+--- A developer's scrub bar (/phoneprop scrub <clip> <phase>, from a thread): the clip frozen at `phase` (0..1) with the
+--- lid where the clip's sync window puts it, kept until PropAnim.play(nil) gives the hands back. false: not held.
+---@param clip string
+---@param ph number
+---@return boolean
+function PropAnim.scrub(clip, ph)
+    if not PropAnim.active() or not Prop.isHeld() then return false end
+    local ped = PlayerPedId()
+    run = run + 1                                   -- ends a take-out / fold in progress
+    hold = IDLES[clip] and clip or nil
+    if not IsEntityPlayingAnim(ped, dict(), clip, 3) then
+        start(clip)
+        local t = GetGameTimer() + 1500
+        while not IsEntityPlayingAnim(ped, dict(), clip, 3) and GetGameTimer() < t do Wait(0) end
+    end
+    ph = math.max(0.0, math.min(1.0, ph))
+    SetEntityAnimSpeed(ped, dict(), clip, 0.0)
+    SetEntityAnimCurrentTime(ped, dict(), clip, ph)
+    frozen = clip
+    local w = (cfg() or {})[clip]
+    local fold = (clip == 'open_idle' or clip == 'typing') and 1.0 or 0.0
+    if w and (clip == 'unfold' or clip == 'fold') then
+        local s = smooth((ph - w.from) / (w.to - w.from))
+        fold = clip == 'unfold' and s or 1.0 - s
+    end
+    Prop.holdFold(fold)
+    return true
+end
+
 --- On a call (plan 015 phase 4, client/prop_call.lua): the shut phone held at the ear (call_ear), or back to the
 --- display's idle. A take-out still playing finishes first (its sequence starts the idle, which is now call_ear).
 ---@param on boolean
 ---@return boolean
 function PropAnim.ear(on)
     if not PropAnim.active() or not Prop.isHeld() then return false end
+    if frozen then return true end                  -- a developer's scrub has the hands (prop_call would end it)
     local want = on and 'call_ear' or nil
     if hold == want then return true end
     hold = want

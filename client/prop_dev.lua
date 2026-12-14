@@ -25,6 +25,8 @@
 --                                     swap reach the prop at all? off puts the browser's back
 --   /phoneprop measure                the held phone's centre from the eyes, in tools/prop/anim_rig.py's frame
 --   /phoneprop baked [off]            the held prop-mode phone as nerp_duo (the wallpaper baked in), or its own again
+--   /phoneprop camcfg <view> b s u f  the focus camera for phone | tablet | seat, live (config.lua Config.PropCam)
+--   /phoneprop scrub <clip> <phase>   a clip frozen at phase 0..1 with the lid where it belongs; `scrub off` lets go
 --
 -- The server console runs the same subcommands on a player (phoneprop_remote, server/prop_dev.lua), plus `cam <view>`
 -- for its screenshots: a scripted camera framing the phone (close, pov, side, back) or the whole ped (wide).
@@ -460,12 +462,14 @@ local function run(args)
     elseif first == 'state' then
         -- everything a remote test needs to know at once (the dev harness reads it from the server log)
         local ped = PlayerPedId()
-        return dbg('state: inputFree=%s mode=%s open=%s held=%s view=%s focus=%s fold=%.2f clips=%s ear=%s nuiFocus=%s cam=%s veh=%s key=%s',
+        return dbg('state: inputFree=%s mode=%s open=%s held=%s view=%s focus=%s fold=%.2f clips=%s ear=%s nuiFocus=%s cam=%s veh=%s key=%s bag=%s voice=%s input=[%s]',
             tostring(Whip.core:IsGameInputFree()),
             PhoneScreen.mode(), tostring(PhoneClient.isOpen()), tostring(Prop.isHeld()), tostring(Prop.view()),
             tostring(Focus.isOn()), Prop.foldNow(), tostring(PropAnim.active()), tostring(PropAnim.isEar()),
             tostring(IsNuiFocused()), tostring(GetRenderingCam()), tostring(IsPedInAnyVehicle(ped, false)),
-            tostring(GetControlInstructionalButton(0, joaat('+whip_phone') | 0x80000000, true)))
+            tostring(GetControlInstructionalButton(0, joaat('+whip_phone') | 0x80000000, true)),
+            json.encode(LocalPlayer.state['whip_phone:hand']),
+            Whip.voiceSystem() and 'up' or 'down', PropInput.debug())
     elseif first == 'rt' then
         local on = (args[2] or 'on'):lower() ~= 'off'
         if on and not rtOn then
@@ -493,6 +497,14 @@ local function run(args)
         local ok = PropAnim.play(clip ~= 'idle' and clip or nil)   -- 'idle': back to the display's own idle
         return dbg('anim %s: %s (clips active=%s, held=%s, fold=%.2f)', clip, ok and 'playing' or 'refused',
             tostring(PropAnim.active()), tostring(Prop.isHeld()), Prop.foldNow())
+    elseif first == 'scrub' then
+        -- a clip frozen at a phase with the lid where it belongs: scrub <clip> <0..1>, or scrub off for the hands back
+        local clip, ph = (args[2] or ''):lower(), tonumber(args[3])
+        if clip == 'off' then return dbg('scrub off: %s', tostring(PropAnim.play(nil))) end
+        if clip == '' or not ph then return say('usage: /phoneprop scrub <clip> <phase 0..1> | scrub off', 'error') end
+        return CreateThread(function()
+            dbg('scrub %s %.3f: %s', clip, ph, PropAnim.scrub(clip, ph) and 'frozen' or 'refused (phone not held, or clips not loaded)')
+        end)
     elseif first == 'pose' then
         return CreateThread(function() pose((args[2] or 'on'):lower() ~= 'off') end)
     elseif first == 'plain' then
@@ -519,6 +531,13 @@ local function run(args)
     elseif first == 'stock' then
         state.model, state.method = STOCK, 'a'
         return CreateThread(spawn)
+    elseif first == 'camcfg' then
+        local c = Config.PropCam[(args[2] or ''):lower()]
+        local b, s, u, f = tonumber(args[3]), tonumber(args[4]), tonumber(args[5]), tonumber(args[6])
+        if not c or not (b and s and u and f) then return say('usage: /phoneprop camcfg phone|tablet|seat back side up fill', 'error') end
+        c.back, c.side, c.up, c.fill = b, s, u, f
+        return dbg('camcfg %s = { back = %.2f, side = %.2f, up = %.2f, fill = %.2f }  (keep it in Config.PropCam, config.lua)',
+            args[2]:lower(), b, s, u, f)
     elseif first == 'pos' or first == 'rot' then
         local v = vec(args, 2)
         if not v then return say(('usage: /phoneprop %s x y z'):format(first), 'error') end
