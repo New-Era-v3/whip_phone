@@ -1015,7 +1015,11 @@ export class PhoneOS {
       (s.bright < 1 ? `<div class="dimmer" style="opacity:${((1 - s.bright) * 0.75).toFixed(2)}"></div>` : '') +
       (s.voiceDown && !s.forced ? `<div class="voice-down" data-k="voice-down" data-nofocus>${VOICE_DOWN_ICON}` +
         `<div class="vd-text">${esc(s.voiceDownText || 'Voice connection failed, is the voice resource started?')}</div></div>` : '') +
-      (m === 'phone' ? '<div class="punch"></div>' : '');
+      (m === 'phone'
+        ? '<button type="button" class="punch" data-act="os:fold" aria-label="Unfold" title="Unfold" style="pointer-events:auto;cursor:pointer;border:0;padding:0"></button>'
+        : !s.app && !s.forced && !s.cc && !ovl
+          ? '<button type="button" data-act="os:fold" aria-label="Fold" style="position:absolute;right:28px;top:5px;width:72px;height:32px;border:0;border-radius:16px;background:#101116dc;color:white;font:600 14px sans-serif;z-index:100;cursor:pointer;pointer-events:auto">Fold</button>'
+          : '');
   }
   tplApp(id, info) {
     const m = this.mods.get(id);

@@ -22,7 +22,7 @@ local FOCUS_CONTROLS = { 21, 22, 24, 25, 140, 141, 142, 143, 199, 200, 257, 263,
 -- through the block)
 local HAND_CONTROLS = { 24, 25, 140, 141, 142, 143, 257, 263, 264 }
 local REFOCUS = 24                    -- the left mouse button (attack)
-local CAM_IN_MS, CAM_OUT_MS = 350, 300
+local CAM_IN_MS, CAM_OUT_MS = 470, 350
 local CAM_FOLLOW = 10.0               -- how fast the camera follows the hand (per second, exponential)
 local FOV_MIN, FOV_MAX = 8.0, 70.0
 
@@ -43,13 +43,27 @@ end
 local function camPlace(ped)
     local at, _, height = Prop.screenFrame()
     if not at then return nil end
-    local c = Config.PropCam[IsPedInAnyVehicle(ped, false) and 'seat' or Prop.view()] or Config.PropCam.phone
+    local seat = IsPedInAnyVehicle(ped, false)
+    local c = seat and Config.PropCam.seat or Config.PropCam.phone
+    local b = Config.PropCam.tablet or c
+    local t = seat and 0.0 or Prop.foldNow()
+    local back = c.back + (b.back - c.back) * t
+    local side = c.side + (b.side - c.side) * t
+    local lift = c.up + (b.up - c.up) * t
+    local fill = c.fill + (b.fill - c.fill) * t
     local head = GetPedBoneCoords(ped, 31086, 0.0, 0.0, 0.0)  -- SKEL_Head
     local fwd = GetEntityForwardVector(ped)
     local right = vector3(fwd.y, -fwd.x, 0.0)
-    local from = head - fwd * c.back + right * c.side + vector3(0.0, 0.0, c.up)
+    local from = head - fwd * back + right * side + vector3(0.0, 0.0, lift)
+    -- Aim above the screen along camera up so the road stays visible.
+    if not seat then
+        local delta = at - from
+        local dir = delta / math.max(0.001, #delta)
+        local up = vector3(0.0, 0.0, 1.0) - dir * dir.z
+        at = at + up * (height * 0.415 / math.max(0.01, #up))
+    end
     local dist = math.max(0.05, #(at - from))
-    local fov = math.deg(2.0 * math.atan((height / 2.0) / (math.max(0.05, c.fill) * dist)))
+    local fov = math.deg(2.0 * math.atan((height / 2.0) / (math.max(0.05, fill) * dist)))
     return from, at, math.max(FOV_MIN, math.min(FOV_MAX, fov))
 end
 
@@ -137,8 +151,13 @@ function Focus.enter(force)
         Whip.core:BlockControls('whip_phone', { controls = FOCUS_CONTROLS, walk = true })
     end
     PhoneScreen.send({ type = 'focus', on = true })
-    if not driver then camOn() end
     local mine = gen
+    if not driver then
+        CreateThread(function()
+            while focused and gen == mine and PropAnim.drawing() do Wait(16) end
+            if focused and gen == mine then camOn() end
+        end)
+    end
     CreateThread(function() focusLoop(mine) end)
     return true
 end
@@ -187,6 +206,11 @@ function PropMode.out(mode)
     -- A drawn gun is put away first (whip_core's FreeHands asks whatever holds the hands, and waits)
     Whip.core:FreeHands()
     if not PhoneClient.isOpen() then return false end          -- put away meanwhile
+    local before = heldGen
+    while PropAnim.pocketing() do
+        Wait(25)
+        if before ~= heldGen or not PhoneClient.isOpen() then return false end
+    end
     local ok, why = Prop.take(mode)
     if not ok then
         if why ~= 'away' then CreateThread(PhoneClient.closePhone) end

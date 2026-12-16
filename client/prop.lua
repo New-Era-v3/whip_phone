@@ -28,7 +28,9 @@ local LOOK_MS = 500                                               -- the prop an
 -- the free edge. tools/prop/anim_rig.py prints these from its GRIP_* settings; change them there and rebuild the clips
 -- with them. (Phase 1's grip for the stock pose was pos 0 -0.012 0, rot 0 0 0; phase 3's palm-centred one, which put
 -- the thumb through the screen, pos 0.0396 -0.0277 -0.0273.)
-local GRIP = { bone = 28422, pos = vector3(0.0666, 0.0253, -0.0383), rot = vector3(90.0, 145.0, 0.0) }
+-- V6 attachment also applies to nearby players before the local phone is drawn.
+local GRIP = { bone = 28422, pos = vector3(0.112827, 0.030542, -0.017516), rot = vector3(74.532, 59.607, 100.844) }
+local STOCK = { bone = 28422, pos = vector3(0.0, -0.012, 0.0), rot = vector3(0.0, 0.0, 0.0) }
 local SCREEN_H = { phone = 0.13156, tablet = 0.13202 }            -- each display's height on the prop (metres)
 
 local obj = nil          -- the object in the hand
@@ -125,8 +127,7 @@ local function showFold(t)
         fold.starting = false
     end
     SetEntityAnimCurrentTime(obj, FOLD_DICT, FOLD_CLIP, t)
-    -- an attached object with a stopped clip is not re-posed until something updates it
-    ForceEntityAiAndAnimationUpdate(obj)
+    -- Let the normal animation tick evaluate the attached object.
     fold.shown = t
 end
 
@@ -180,9 +181,22 @@ local function removeObj()
     obj = nil
 end
 
+local gripReady = false
 local function attach(ped)
-    AttachEntityToEntity(obj, ped, GetPedBoneIndex(ped, GRIP.bone), GRIP.pos.x, GRIP.pos.y, GRIP.pos.z,
-        GRIP.rot.x, GRIP.rot.y, GRIP.rot.z, true, true, false, false, 2, true)
+    if not gripReady and PropAnim.active() then
+        gripReady = true
+        -- Existing clients can retain V4/V5 until they reconnect.
+        local duration = GetAnimDuration(Config.PropAnims.dict, 'closed_idle')
+        if math.abs(duration - 4.0) < 0.08 or math.abs(duration - 4.4) < 0.08 then
+            GRIP.pos = duration < 4.2 and vector3(0.09154, 0.03577, -0.02360) or vector3(0.09878, 0.03815, -0.03060)
+            GRIP.rot = vector3(90.0, 175.0, 0.0)
+            print('[phone3d-v7] older clips detected. Quit FiveM fully and reconnect.')
+        end
+        print(('[phone3d-v7] grip idle %.2fs (V7 = 5.20s)'):format(duration))
+    end
+    local g = PropAnim.active() and GRIP or STOCK
+    AttachEntityToEntity(obj, ped, GetPedBoneIndex(ped, g.bone), g.pos.x, g.pos.y, g.pos.z,
+        g.rot.x, g.rot.y, g.rot.z, true, true, false, false, 2, true)
 end
 
 local function spawnObj(hash)
@@ -204,7 +218,7 @@ local function upkeep(hash)
     elseif foldOk and not fold.starting and not IsEntityPlayingAnim(obj, FOLD_DICT, FOLD_CLIP, 3) then
         fold.shown = -1.0                                      -- the clip stopped: the hinge would sit open flat
     else
-        local fixed = PropAnim.checkGrip(obj, GRIP)            -- once a session: is the grip turned as meant?
+        local fixed = PropAnim.active() and PropAnim.checkGrip(obj, GRIP)            -- once a session: is the grip turned as meant?
         if fixed then
             GRIP.rot = fixed
             attach(ped)
@@ -218,6 +232,7 @@ local function loop(mine, hash)
     local lookAt = 0
     while held and gen == mine do
         local now = GetGameTimer()
+        PropAnim.holdFrame(now)
         if fold.now ~= fold.to then
             local k = math.min(1.0, (now - fold.t0) / FOLD_MS)
             fold.now = k >= 1.0 and fold.to or fold.from + (fold.to - fold.from) * ease(k)
@@ -258,6 +273,7 @@ function Prop.take(mode)
     foldOk = clip == true
     if not foldOk then PropDebug('the fold clip %s did not load: the phone will not fold', FOLD_DICT) end
     local anims = PropAnim.load()
+    if not anims then Whip.core:LoadAnimDict(poseFor(view).dict, LOAD_MS) end
     if not (held and gen == mine) then
         SetModelAsNoLongerNeeded(hash)
         return false, 'away'
@@ -278,6 +294,7 @@ end
 --- Put it away: the object goes, the hands are let go, and the browser's idle time starts. With the phone's clips the
 --- hands fold it (if open) and pocket it first, and the object goes when they have (unless it is taken out meanwhile).
 function Prop.away()
+    if PropAnim.pocketing() then return end
     held = false
     gen = gen + 1
     page:used()
@@ -401,15 +418,11 @@ end
 function Prop.screenFrame()
     if not obj or not DoesEntityExist(obj) then return nil end
     local f = frame()
-    local c, n
-    if view == 'tablet' then
-        c, n = vector3(0.0, PhoneAtlas.screens.innerR.y, 0.0), vector3(0.0, -1.0, 0.0)
-    else
-        local s, phi = PhoneAtlas.screens.cover, math.pi * (1.0 - fold.now)
-        c = rotZ(vector3((s.x0 + s.x1) / 2.0, s.y, 0.0), phi)
-        n = rotZ(vector3(0.0, 1.0, 0.0), phi)
-    end
-    return f.p + f.x * c.x + f.y * c.y + f.z * c.z, f.x * n.x + f.y * n.y + f.z * n.z, SCREEN_H[view]
+    -- Frame the stationary half throughout the swing, not the back of the rotating cover.
+    local s, t = PhoneAtlas.screens.cover, fold.now
+    local x = -0.5 * (s.x0 + s.x1) * (1.0 - t)
+    local y = PhoneAtlas.screens.innerR.y * t - s.y * (1.0 - t)
+    return f.p + f.x * x + f.y * y, f.y * -1.0, SCREEN_H.phone + (SCREEN_H.tablet - SCREEN_H.phone) * t
 end
 
 AddEventHandler('onResourceStop', function(res)

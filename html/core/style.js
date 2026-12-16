@@ -145,7 +145,7 @@ export const CSS = /* css */`
 .grid{position:absolute;display:grid;align-items:start;justify-items:center}
 .phone .grid{left:8px;right:80px;top:200px;bottom:52px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,1fr)}
 .phone .grid .ico,.phone .slot .ico-ghost{width:52px;height:52px;font-size:52px}
-.tablet .grid{left:486px;right:112px;top:264px;bottom:54px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,1fr)}
+.tablet .grid{left:528px;right:112px;top:264px;bottom:54px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,1fr)}
 .tablet.portrait .grid{left:22px;right:112px;top:300px;bottom:70px}
 .tablet .grid .ico,.tablet .slot .ico-ghost{width:64px;height:64px;font-size:64px}
 .tablet .app-icon,.tablet .slot{font-size:13px;gap:6px}
@@ -153,7 +153,7 @@ export const CSS = /* css */`
    Notifications on the tablet's left half) */
 .wgs{position:absolute;display:grid;gap:12px 13px;pointer-events:none}
 .phone .wgs{left:18px;right:88px;top:40px;grid-template-columns:1fr 1fr;grid-auto-rows:131px}
-.tablet .wgs.w-r{left:500px;right:118px;top:54px;grid-template-columns:1fr 1fr;grid-auto-rows:170px;gap:12px 16px}
+.tablet .wgs.w-r{left:528px;right:118px;top:54px;grid-template-columns:1fr 1fr;grid-auto-rows:170px;gap:12px 16px}
 .tablet .wgs.w-l{left:60px;width:384px;top:54px;grid-template-columns:1fr 1fr;grid-auto-rows:170px;gap:40px 16px}
 .tablet.portrait .wgs.w-l{display:none}
 .tablet.portrait .wgs.w-r{left:36px;right:120px;top:60px;grid-auto-rows:190px}
@@ -192,7 +192,7 @@ export const CSS = /* css */`
 /* page dots (under the grid) and the vertical dock on the right with the search button under it */
 .dots{position:absolute;display:flex;justify-content:center;gap:8px;z-index:2}
 .phone .dots{left:8px;right:80px;bottom:32px}
-.tablet .dots{left:486px;right:112px;bottom:32px}
+.tablet .dots{left:528px;right:112px;bottom:32px}
 .dots i,.dots button{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.45);transition:background .2s;box-shadow:0 0 4px rgba(0,0,0,.15)}
 .dots i.on,.dots button.on{background:#fff}
 .dock{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:999px}
@@ -585,7 +585,7 @@ export const CSS = /* css */`
 .chome .pg.on{color:#000;background:#fff}
 .chome .tiles{position:absolute;display:grid;gap:12px}
 .phone .chome .tiles{left:14px;right:84px;top:110px;grid-template-columns:repeat(3,1fr);grid-auto-rows:96px}
-.tablet .chome .tiles{left:36px;right:120px;top:96px;grid-template-columns:repeat(auto-fill,112px);grid-auto-rows:118px;gap:14px}
+.tablet .chome .tiles{left:24px;right:120px;top:96px;grid-template-columns:repeat(7,110px);grid-auto-rows:118px;gap:14px}
 .tablet.portrait .chome .tiles{left:28px;right:28px;top:96px;grid-template-columns:repeat(4,1fr);grid-auto-rows:118px}
 .tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:26px;color:#fff;font-size:13px;font-weight:600;letter-spacing:0;
   background-color:var(--g-home);background-image:var(--g-spec);box-shadow:var(--g-sh);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);

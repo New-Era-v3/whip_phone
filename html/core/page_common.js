@@ -42,7 +42,17 @@ export function handleMessage(os, msg, h) {
     case 'open': if (msg.pad) os.setInput('pad'); h.open(msg.mode, msg.focus !== false); break;
     case 'close': h.close(false); break;
     case 'focus': h.focus(!!msg.on); break;
-    case 'push': os.push(msg.module, msg.event, msg.data); break;
+    case 'foldKey':
+      if (!os._typing && !os.s.forced && !os.wantsAllKeys() &&
+          os.mods.get('phone')?.state?.call?.state !== 'incoming' &&
+          performance.now() >= (os.foldAfter || 0)) h.command('y', true, { from: 'keys' });
+      break;
+    case 'push':
+      // U also declines a call. Either binding can arrive first.
+      if (msg.module === 'phone' && msg.event === 'callKey' && msg.data?.key === 'decline' &&
+          os.mods.get('phone')?.state?.call?.state === 'incoming') os.foldAfter = performance.now() + 350;
+      os.push(msg.module, msg.event, msg.data);
+      break;
     case 'notify': os.notify(msg.notification || {}); break;
     // rep: the D-pad held down, stepping again (whip's padScreen)
     case 'cmd': os.setInput('pad'); h.command(msg.cmd, msg.down !== false, { repeat: (msg.rep || 0) > 0, from: 'pad' }); break;

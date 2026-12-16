@@ -407,6 +407,14 @@ end, false)
 RegisterCommand('-whip_phone', function() end, false)
 RegisterKeyMapping('+whip_phone', 'Phone: open / close', 'keyboard', Config.OpenKey)
 
+RegisterCommand('+whip_phone_fold', function()
+    if not open or forced then return end
+    if PhoneScreen.mode() == 'prop' and not Focus.isOn() then return end
+    PhoneScreen.sendNow({ type = 'foldKey' })
+end, false)
+RegisterCommand('-whip_phone_fold', function() end, false)
+RegisterKeyMapping('+whip_phone_fold', 'Phone: fold / unfold', 'keyboard', Config.FoldKey or 'U')
+
 -- ANSWER / DECLINE A CALL FROM A KEY, with the phone out or put away. Players change them in GTA's Settings > Key
 -- Bindings > FiveM. The page does it, as its Answer and Decline buttons do (html/modules/phone, on.callKey), and only
 -- to a call ringing in: any other time the key does nothing.

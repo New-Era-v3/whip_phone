@@ -136,14 +136,18 @@ local function foldFor(e, now)
     local cfg = Config.PropAnims
     if cfg then
         local dict = cfg.dict or 'nerp_duo_anims'
-        for _, name in ipairs({ 'unfold', 'fold' }) do
-            if IsEntityPlayingAnim(e.ped, dict, name, 3) then
-                local w = cfg[name] or { from = 0.25, to = 0.8 }
-                local s = smooth((GetEntityAnimCurrentTime(e.ped, dict, name) - w.from) / math.max(0.01, w.to - w.from))
-                local t = name == 'unfold' and s or 1.0 - s
-                e.from, e.t0 = t, now          -- after the clip, any rest of the way eases on from here
-                return t
-            end
+        local name, phase = PropAnim.remoteSwing(e.ped, dict)
+        if not name then
+            if IsEntityPlayingAnim(e.ped, dict, 'unfold', 3) then name = 'unfold'
+            elseif IsEntityPlayingAnim(e.ped, dict, 'fold', 3) then name = 'fold' end
+            if name then phase = GetEntityAnimCurrentTime(e.ped, dict, name) end
+        end
+        if name then
+            local w = cfg[name] or { from = 0.25, to = 0.8 }
+            local s = smooth((phase - w.from) / math.max(0.01, w.to - w.from))
+            local t = name == 'unfold' and s or 1.0 - s
+            e.from, e.t0 = t, now
+            return t
         end
     end
     if e.fold == e.to then return e.fold end
