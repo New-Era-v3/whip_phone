@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 2000" preserveAspectRatio="xMidYMid slice">
+<defs>
+  <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#07080d"/>
+    <stop offset=".42" stop-color="#0d0f1a"/>
+    <stop offset=".76" stop-color="#171328"/>
+    <stop offset="1" stop-color="#25142b"/>
+  </linearGradient>
+  <radialGradient id="dusk" cx=".5" cy="1.04" r=".78">
+    <stop offset="0" stop-color="#ff8a45" stop-opacity=".62"/>
+    <stop offset=".32" stop-color="#c8365c" stop-opacity=".30"/>
+    <stop offset=".7" stop-color="#4a1d5c" stop-opacity=".10"/>
+    <stop offset="1" stop-color="#4a1d5c" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="violet" cx=".86" cy=".06" r=".62">
+    <stop offset="0" stop-color="#6d52e0" stop-opacity=".24"/>
+    <stop offset="1" stop-color="#6d52e0" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="teal" cx=".08" cy=".46" r=".55">
+    <stop offset="0" stop-color="#2b7896" stop-opacity=".11"/>
+    <stop offset="1" stop-color="#2b7896" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+  </filter>
+</defs>
+<rect width="1000" height="2000" fill="url(#base)"/>
+<rect width="1000" height="2000" fill="url(#teal)"/>
+<rect width="1000" height="2000" fill="url(#violet)"/>
+<rect width="1000" height="2000" fill="url(#dusk)"/>
+<rect width="1000" height="2000" filter="url(#grain)" opacity=".05"/>
+</svg>

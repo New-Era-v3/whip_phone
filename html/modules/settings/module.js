@@ -1,15 +1,15 @@
 // Settings: wallpaper, sounds, Do Not Disturb, the SIM, installed apps and About. The values live in the OS
 // (app.settings) and the OS hands them to the framework to save (whip_phone:settings:save); they come back with the
 // session. Delete this folder and the phone keeps its defaults (or whatever the framework sends).
-// NO LAYOUT CHOICE: it follows the input on its own. Picking Mouse & keyboard with a controller in hand left a pad
-// player unable to work the phone at all.
-// SOUNDS: the ringtone, the message tone, the notification sound and the volume, the SIM's (they go where it goes).
-// Picking one plays it.
-// CALL VOLUME: how loud the other side of a call is. Not the SIM's: the voice system's "Phone call volume" on this
-// PC (the pause menu's Server Settings), read and changed through app.callVolume, so the two are one.
-// MY CARD: the profile at the top opens the number's contact card: the name this phone shows as yours, and a
-// profile picture (a Fivemanage link) framed by hand (dragged, zoomed: kit.frameStyle). The people who have the
-// number saved see the picture (server/card.lua). Only the number's owner changes it.
+// NO LAYOUT CHOICE (Josh, 12 Oct 2026): it follows the input on its own. Picking Mouse & keyboard with a controller in
+// hand left a pad player unable to work the phone at all.
+// SOUNDS (Josh, 12 Oct 2026): the ringtone, the message tone, the notification sound and the volume, the SIM's (they go
+// where it goes). Picking one plays it.
+// CALL VOLUME (Josh, 25 Oct 2026): how loud the other side of a call is. Not the SIM's: the voice system's "Phone call
+// volume" on this PC (the pause menu's Server Settings), read and changed through app.callVolume, so the two are one.
+// MY CARD (Josh, 25 Oct 2026): the profile at the top opens the number's contact card: the name this phone shows as
+// yours, and a profile picture (a Fivemanage link) framed by hand (dragged, zoomed: kit.frameStyle). The people who
+// have the number saved see the picture (server/card.lua). Only the number's owner changes it.
 // BLOCKED NUMBERS (14 Nov 2026): the SIM's block list (app.blocks, whip_phone/server/blocks.lua), each number unblocked
 // from here. Numbers are blocked from their conversation in Messages, or their page in Phone.
 (() => {
@@ -22,23 +22,6 @@
   };
   const labelOf = (S, list, id) => (S.sounds(list).find((x) => x.id === id) || {}).label || '';
   const CALL_STEPS = [['25', '25%'], ['50', '50%'], ['75', '75%'], ['100', '100%']];
-  /** FLUID LAYOUT (plan 015 phase 6): the same `.fl` panes as the Phone app's (see its FL_CSS). A box 680px or wider
-   *  shows the list beside the page; a narrower one shows one of them.
-   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
-  const FL_CSS = (id) => `
-.fl{display:flex;flex:1;min-height:0}
-.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
-.fl-d>.fl-s,.fl-l>.fl-m{display:none}
-.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
-@container app (min-width:680px){
-.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
-.fl>.fl-m{display:flex;animation:none}
-}
-@container app (max-width:539px){
-.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
-}
-`;
-  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
 
   // ---- my card
   const frame0 = () => ({ x: 50, y: 50, z: 1 });
@@ -71,11 +54,13 @@
   }
   /** the call volume, for the Sounds page (null: no voice system offers it, and the row stays hidden) */
   async function loadCallVol(app) { app.state.callVol = await app.callVolume(); }
+  async function loadPin(app) { try { app.state.pin = { ...(await app.request('pin:state')), form: {} }; } catch (e) { app.state.pin = { owner: false }; } }
+  const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   const GLYPH ='<svg viewBox="0 0 512 512"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M262.29 192.31a64 64 0 1 0 57.4 57.4a64.13 64.13 0 0 0-57.4-57.4M416.39 256a154 154 0 0 1-1.53 20.79l45.21 35.46a10.81 10.81 0 0 1 2.45 13.75l-42.77 74a10.81 10.81 0 0 1-13.14 4.59l-44.9-18.08a16.11 16.11 0 0 0-15.17 1.75A164.5 164.5 0 0 1 325 400.8a15.94 15.94 0 0 0-8.82 12.14l-6.73 47.89a11.08 11.08 0 0 1-10.68 9.17h-85.54a11.11 11.11 0 0 1-10.69-8.87l-6.72-47.82a16.07 16.07 0 0 0-9-12.22a155 155 0 0 1-21.46-12.57a16 16 0 0 0-15.11-1.71l-44.89 18.07a10.81 10.81 0 0 1-13.14-4.58l-42.77-74a10.8 10.8 0 0 1 2.45-13.75l38.21-30a16.05 16.05 0 0 0 6-14.08c-.36-4.17-.58-8.33-.58-12.5s.21-8.27.58-12.35a16 16 0 0 0-6.07-13.94l-38.19-30A10.81 10.81 0 0 1 49.48 186l42.77-74a10.81 10.81 0 0 1 13.14-4.59l44.9 18.08a16.11 16.11 0 0 0 15.17-1.75A164.5 164.5 0 0 1 187 111.2a15.94 15.94 0 0 0 8.82-12.14l6.73-47.89A11.08 11.08 0 0 1 213.23 42h85.54a11.11 11.11 0 0 1 10.69 8.87l6.72 47.82a16.07 16.07 0 0 0 9 12.22a155 155 0 0 1 21.46 12.57a16 16 0 0 0 15.11 1.71l44.89-18.07a10.81 10.81 0 0 1 13.14 4.58l42.77 74a10.8 10.8 0 0 1-2.45 13.75l-38.21 30a16.05 16.05 0 0 0-6.05 14.08c.33 4.14.55 8.3.55 12.47"/></svg>';
-  const TITLES = { card: 'My card', wallpaper: 'Wallpaper', sounds: 'Sounds', sim: 'SIM', blocked: 'Blocked numbers', apps: 'Apps', about: 'About',
+  const TITLES = { card: 'My card', wallpaper: 'Wallpaper', sounds: 'Sounds', sim: 'SIM', blocked: 'Blocked numbers', security: 'Security', apps: 'Apps', about: 'About',
     ringtone: PICKS.ringtone.title, messageTone: PICKS.messageTone.title, notifyTone: PICKS.notifyTone.title };
   // What the SIM in this phone is doing (the session's `sim`, from the server: whip_phone/server/sim.lua).
-  const SIM_TEXT = { ok: '', nosim: 'No SIM card', locked: 'SIM locked', blank: 'SIM not working' };
+  const SIM_TEXT = { ok: '', nosim: 'No SIM card', locked: 'SIM locked', blank: 'SIM not working', pin: 'Locked with a PIN' };
   const simLine = (sess) => (sess.number ? K.fmtNumber(sess.number) : (SIM_TEXT[sess.sim] || 'No SIM'));
 
   /** wallpaper swatch: the gradient as CSS (wallpaper.js works it out: what the folded phone shows of it) */
@@ -95,6 +80,7 @@
       return K.list([r('ringtone', I.call), r('messageTone', I.msg), r('notifyTone', I.bell)], { header: 'Sounds and tones', inset: 58 }) +
         `<div class="list-h">Volume</div><div class="snd-vol">${K.seg([['25', '25%'], ['50', '50%'], ['75', '75%'], ['100', '100%']], vol, 'volume')}</div>` +
         `<div class="list-f">Kept on the SIM: in another phone it rings the same. Do Not Disturb silences notifications; calls still ring.</div>` +
+        K.list([K.row({ icon: I.speaker, label: 'System sounds', sub: 'Pause menu clicks when you use the phone', toggle: S.get('uiSounds') !== false, act: 'uiSounds', chev: false, hint: 'Toggle' })]) +
         (cv == null ? '' :
           `<div class="list-h">Call volume · ${cv}%</div><div class="snd-vol">${K.seg(CALL_STEPS, String(cv), 'callVol')}</div>` +
           `<div class="list-f">How loud the other side of a call is. Kept on this PC: the same as Phone call volume in the pause menu's Server Settings.</div>`);
@@ -105,10 +91,10 @@
         chev: false, hint: 'Choose' })), { inset: 14, footer: 'Picking one plays it.' });
     }
     if (p === 'sim') {
-      // THE SIM IN THIS PHONE, AND THE NUMBERS YOU OWN: a SIM works in any phone; a number its owner locks works in
-      // none. The list is the character's own, whatever SIM is in.
-      // ONLY ITS OWNER LOCKS A SIM: the one in this phone carries its lock here, live for its owner and greyed out
-      // for anyone else holding it, a stolen phone's thief (the server refuses them anyway).
+      // THE SIM IN THIS PHONE, AND THE NUMBERS YOU OWN (Josh, 7 Oct 2026): a SIM works in any phone; a number
+      // its owner locks works in none. The list is the character's own, whatever SIM is in.
+      // ONLY ITS OWNER LOCKS A SIM (Josh, 12 Oct 2026): the one in this phone carries its lock here, live for its
+      // owner and greyed out for anyone else holding it, a stolen phone's thief (the server refuses them anyway).
       const st = app.state.sim, cur = st && st.current;
       const lockRow = (number, locked, sub) => K.row({ icon: I.lock, label: K.fmtNumber(number), chev: false, toggle: !!locked, sub,
         act: 'lock', d: { number, locked: locked ? '0' : '1' }, hint: locked ? 'Unlock' : 'Lock' });
@@ -128,6 +114,20 @@
       const rows = others.map((n) => lockRow(n.number, n.locked, n.locked ? 'Locked: works in no phone' : 'Working'));
       return here + K.list(rows, { header: st.currentMine ? 'Your other numbers' : 'Your numbers', inset: 58,
         footer: 'Lost a SIM? Lock its number: the card stops working in any phone. Unlock it to use it again.' });
+    }
+    // SECURITY (Dec 1): the number's PIN (server/pin.lua). Only its owner sets it; anyone else holding the phone gets the
+    // lock screen's keypad. The PIN is never sent here: only whether there is one.
+    if (p === 'security') {
+      const x = app.state.pin;
+      if (!x) return K.empty({ title: 'Loading…' });
+      if (!x.owner) return `<div class="list-f" style="padding:0 20px">Only the owner of this phone's number can set its PIN.</div>`;
+      const f = x.form || {};
+      return K.list([K.row({ icon: LOCK, label: 'PIN lock', sub: x.set ? 'On: anyone else needs the PIN to open this phone' : 'Off: anyone holding this phone can read it', value: x.set ? 'On' : 'Off', chev: false })]) +
+        K.list([...(x.set ? [K.field({ label: 'Current PIN', bind: 'pinOld', value: f.old || '', placeholder: '••••', type: 'password', mode: 'numeric' })] : []),
+          K.field({ label: x.set ? 'New PIN' : 'PIN', bind: 'pinNew', value: f.pin || '', placeholder: '4 digits', type: 'password', mode: 'numeric' })], { inset: 14 }) +
+        `<div style="padding:0 16px 14px">${K.button({ label: x.set ? 'Change PIN' : 'Set PIN', act: 'pinSet', block: true })}</div>` +
+        (x.set ? `<div style="padding:0 16px 18px">${K.button({ label: 'Remove PIN', act: 'pinClear', block: true, kind: 'red' })}</div>` : '') +
+        `<div class="list-f" style="padding:0 20px">The phone knows you: you never type it yourself. A Phone Unlocker can still crack it.</div>`;
     }
     if (p === 'blocked') {
       // The SIM's list, the latest first. Tapping one unblocks it: what it sent while blocked stays hidden.
@@ -149,7 +149,7 @@
       return K.list(mods.map((m) => K.row({ icon: I.apps, label: m.name, sub: `${m.external ? 'Module from another resource' : 'Built-in module'}${m.version ? ' · v' + m.version : ''}`, value: '' })), { header: `${mods.length} installed`, inset: 58, footer: 'Apps are modules: removing one removes the app, the phone keeps working.' });
     }
     if (p === 'about') {
-      return K.list([['Name', myName(sess) || '—'], ['Number', simLine(sess)], ['Model', 'Duo Fold'], ['Software', 'New Era OS 1.0'], ['Apps', String(app.modules().length)]]
+      return K.list([['Name', myName(sess) || '—'], ['Number', simLine(sess)], ['Model', 'Duo Fold'], ['Software', 'whip 1.0'], ['Apps', String(app.modules().length)]]
         .map(([a, b]) => K.row({ label: a, value: b })), { inset: 14 });
     }
     return '';
@@ -169,7 +169,8 @@
       `${K.avatar({ name: myName(sess), size: 58, pic: card.picture, frame: card.frame })}<div class="r-main"><b>${K.esc(myName(sess) || 'Your phone')}</b>` +
       `<div class="r-sub">${K.esc(simLine(sess))}${sess.number && sess.mine ? ' · My card' : ''}</div></div>${I.chev}</button></div>` +
       K.list([r('sim', I.call, 'SIM', sess.number ? '' : (SIM_TEXT[sess.sim] || 'No SIM')),
-        r('blocked', I.block, 'Blocked numbers', sess.number && app.blocks.list.length ? String(app.blocks.list.length) : '')]) +
+        r('blocked', I.block, 'Blocked numbers', sess.number && app.blocks.list.length ? String(app.blocks.list.length) : ''),
+        r('security', LOCK, 'Security', '')]) +
       K.list([r('wallpaper', I.sun, 'Wallpaper', ''), r('sounds', I.speaker, 'Sounds', labelOf(S, 'ringtone', S.get('ringtone')))]) +
       K.list([K.row({ icon: I.bell, label: 'Do Not Disturb', sub: 'Only calls get through', toggle: !!S.get('dnd'), act: 'dnd', chev: false, hint: 'Toggle' })]) +
       K.list([r('apps', I.apps, 'Apps', String(app.modules().length)), r('about', I.info, 'About', '')]));
@@ -177,18 +178,18 @@
 
   WhipPhone.module({
     id: 'settings', name: 'Settings', version: '1.0.0', order: 90, icon: GLYPH,
-    css: FL_CSS('settings') + `
-@container app (min-width:680px){.fl-m>.nav>.back[data-p=""]{display:none}}
-/* the list alone (narrow, no page open) lights no row: the Wallpaper it lights is only beside its page */
-@container app (max-width:679px){.fl-l .row.sel{background:none;color:inherit}.fl-l .row.sel :is(.r-sub,.r-val){color:var(--text2)}}
-.st-pg{padding-top:8px}
-.profile{display:flex;align-items:center;gap:14px;min-height:76px}
-.profile b{font-family:var(--font-display);font-size:20px;font-weight:600;letter-spacing:-.01em;display:block}
-.wp-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 12px;padding:0 16px 20px}
-.wp-pick button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13.5px;font-weight:500;transition:transform .12s var(--ease)}
-.wp-pick button:active{transform:scale(.96)}
-.wp-pick i{display:block;width:100%;aspect-ratio:.62;border-radius:18px;border:3px solid transparent;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px var(--g-edge)}
-.wp-pick button.on i{border-color:var(--accent)}
+    css: `
+.profile{display:flex;align-items:center;gap:14px;min-height:74px}
+.profile b{font:italic 800 24px/1 var(--font-display);text-transform:uppercase;letter-spacing:.02em;display:block}
+.profile .r-sub{margin-top:4px}
+.wp-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 14px 20px}
+.tablet .wp-pick{grid-template-columns:repeat(4,1fr)}
+.wp-pick button{display:flex;flex-direction:column;align-items:flex-start;gap:7px;font:italic 800 13.5px/1 var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
+.wp-pick button.on{color:var(--text)}
+.wp-pick button.on::after{content:'In use';font:italic 800 11px/1 var(--font-display);letter-spacing:.08em;color:var(--yellow);margin-top:-3px}
+.wp-pick i{display:block;width:100%;aspect-ratio:.62;border-radius:8px;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.wp-pick button.on i{box-shadow:0 0 0 2px var(--bg,#0f1011),0 0 0 4px var(--yellow)}
+.m-settings .split>.main .scroll{padding-top:10px}
 .row.dim .sw{opacity:.35;cursor:default}
 .row.dim .r-ico{opacity:.5}
 .snd-vol{padding:0 16px 6px}
@@ -203,15 +204,17 @@
 .cd-zoom input[type=range][data-bind]{height:30px;background:transparent;border-radius:15px}
 .cd-zoom input[type=range][data-bind]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--fill2)}
 .cd-zoom input[type=range][data-bind]::-webkit-slider-thumb{margin-top:-11px}
-.cd-why{padding:0 16px 8px;color:var(--red);font-size:13.5px}
+.cd-why{padding:0 16px 8px;color:#ff6b61;font:italic 800 13.5px/1.2 var(--font-display);letter-spacing:.05em;text-transform:uppercase}
 .cd-acts{display:flex;flex-wrap:wrap;gap:10px;padding:4px 16px 18px}
-.row[data-act="unblock"] .r-val{color:var(--accent)}
+.row[data-act="unblock"] .r-val{color:#ff6b61}
 `,
     state: () => ({ page: null, sim: null, callVol: null, card: null, unblocking: false }),
 
     route: (app) => app.state.page || '',
     // My card's two boxes, as they are typed, and its zoom slider as it moves
     bind: {
+      pinOld(app, v) { const x = app.state.pin; if (x) x.form = { ...(x.form || {}), old: String(v).replace(/\D/g, '').slice(0, 4) }; },
+      pinNew(app, v) { const x = app.state.pin; if (x) x.form = { ...(x.form || {}), pin: String(v).replace(/\D/g, '').slice(0, 4) }; },
       cardName(app, v) { if (app.state.card) app.state.card.name = String(v).slice(0, 50); },
       cardZoom(app, v) { const f = app.state.card && app.state.card.frame; if (f) f.z = round(clamp(Number(v) || 1, 1, 3), 100); },
       cardPic(app, v) {
@@ -233,13 +236,17 @@
     // A new session (a SIM put in or taken out, a number locked): the SIM page reads the numbers again.
     session(app) { if (app.state.page === 'sim') loadNumbers(app); },
 
-    // Narrow box: the list, or one page over it. Wide box: the list beside the page (Wallpaper when none is picked);
-    // a sound's list keeps Sounds lit on the left, with its own way back. Back to Settings hides when both show.
-    render(app) {
-      const p = app.state.page, cur = p || 'wallpaper';
-      const up = PICKS[cur] ? { back: 'Sounds', d: { p: 'sounds' } } : { back: 'Settings', d: { p: '' } };
-      const pane = K.nav({ back: up.back, act: 'page', d: up.d, title: TITLES[cur] }) + K.scroll(`<div class="st-pg">${page(app, cur)}</div>`);
-      return K.screen('st', fl(main(app, PICKS[cur] ? 'sounds' : cur), pane, 'sp-' + cur, !!p));
+    render(app, v) {
+      const p = app.state.page;
+      if (v.size === 'tablet') {
+        const cur = p || 'wallpaper';
+        // A sound's list keeps Sounds lit on the left, with its own way back.
+        const nav = PICKS[cur] ? K.nav({ back: 'Sounds', act: 'page', d: { p: 'sounds' }, title: TITLES[cur] }) : K.nav({ title: TITLES[cur] });
+        return K.screen('split', K.split(main(app, PICKS[cur] ? 'sounds' : cur), `${nav}${K.scroll(page(app, cur))}`, 'sp-' + cur));
+      }
+      if (!p) return K.screen('main', main(app, null));
+      const up = PICKS[p] ? { back: 'Sounds', d: { p: 'sounds' } } : { back: 'Settings', d: { p: '' } };
+      return K.screen('p-' + p, K.nav({ back: up.back, act: 'page', d: up.d, title: TITLES[p] }) + K.scroll(`<div style="padding-top:8px">${page(app, p)}</div>`), { slide: true });
     },
 
     actions: {
@@ -250,6 +257,18 @@
         if (d.p === 'blocked') return app.blocks.load(true);
         if (d.p === 'sounds') return loadCallVol(app);   // (it may have changed in Server Settings)
         if (d.p === 'card') openCard(app);
+        if (d.p === 'security') return loadPin(app);
+      },
+      async pinSet(app) {
+        const x = app.state.pin, f = (x && x.form) || {};
+        if (!/^[0-9]{4}$/.test(f.pin || '')) { app.toast('A PIN is 4 digits'); return; }
+        try { await app.request('pin:set', { pin: f.pin, old: f.old || '' }); app.toast(x.set ? 'PIN changed' : 'PIN set'); } catch (e) { app.toast((e && e.reason) || 'Not set'); return; }
+        await loadPin(app);
+      },
+      async pinClear(app) {
+        const f = (app.state.pin && app.state.pin.form) || {};
+        try { await app.request('pin:clear', { old: f.old || '' }); app.toast('PIN removed'); } catch (e) { app.toast((e && e.reason) || 'Type the current PIN first'); return; }
+        await loadPin(app);
       },
       // ---- my card: the picture framed (dragged, or wheeled, on it: data-pan; zoomed by the slider), the card saved
       cardPan(app, d) {
@@ -286,6 +305,7 @@
       /** the call volume: the voice system keeps it; the page shows what it kept */
       async callVol(app, d) { app.state.callVol = await app.callVolume(Number(d.v)); },
       dnd(app) { app.settings.set('dnd', !app.settings.get('dnd')); },
+      uiSounds(app) { app.settings.set('uiSounds', app.settings.get('uiSounds') === false); },
       async unblock(app, d) {
         if (app.state.unblocking) return;
         app.state.unblocking = true;

@@ -1,4 +1,4 @@
--- The phone and the SIM card (a phone item is needed, and a phone takes any SIM).
+-- The phone and the SIM card (Josh, 7 Oct 2026: a phone item is needed, and a phone takes any SIM).
 --
 --   phone     Use: takes the phone out. Right-click > SIM tray: a one-slot panel that takes a SIM card
 --             (whip_core's RegisterPanelItem; the card is kept in the phone's metadata, `sim`). The
@@ -68,8 +68,8 @@ Whip.register(function()
 
     -- `false`: used, and KEPT. A use handler that answers nothing has its item consumed (whip_core's useItem: true or
     -- nothing = eaten, false = kept, false + why = refused), and "Use" on the phone ate it — the phone then opened, found
-    -- no phone, and said so.
-    -- THIS phone: Use on a phone opens that one, by its uid, while it is carried (Sim.choose);
+    -- no phone, and said so (Josh, 8 Oct 2026).
+    -- THIS phone (Josh, 10 Oct 2026): Use on a phone opens that one, by its uid, while it is carried (Sim.choose);
     -- the open says it came from the item, so the session keeps the choice (the hotkey's forgets it).
     exports.whip_core:RegisterUseHandler(PHONE, function(source, _, slotData)
         local uid = type(slotData) == 'table' and type(slotData.metadata) == 'table' and slotData.metadata.uid or nil

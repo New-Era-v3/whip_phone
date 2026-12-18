@@ -1,4 +1,4 @@
--- The Business app's server side (whip_core's old Business manager, rebuilt as a phone module).
+-- The Business app's server side (Josh, 8 Oct 2026: whip_core's old Business manager, rebuilt as a phone module).
 -- Requests `whip_phone:business:*`, answered from whip_core's job exports with the player as `by`: every rule is the
 -- jobs system's own (hire / fire / promote / demote / manage permissions, the rank rule, the job's own duty rule).
 -- Always the character holding the phone, whatever SIM is in it.
@@ -55,7 +55,7 @@ end
 local BANK_RANK = { none = 0, view = 1, deposit = 2, withdraw = 3, manager = 4 }
 
 --- What this player's rank holds at a job: { perms = { [key] = true }, bank, level }. For the app to offer only what
---- they could give (never more than you have). A hint: whip_core decides (jobs.lua actorCovers).
+--- they could give (Josh, 8 Oct 2026: never more than you have). A hint: whip_core decides (jobs.lua actorCovers).
 local function holds(j, roles)
     local bank = 'none'
     for _, r in ipairs(roles) do
@@ -91,7 +91,7 @@ local function permissionList(job)
 end
 
 -- ---------------------------------------------------------------- offers
---- A HIRE IS AN OFFER THE OTHER PLAYER ACCEPTS (audit 9, NEW-2, as the Bank app's invites). Hiring a
+--- A HIRE IS AN OFFER THE OTHER PLAYER ACCEPTS (Josh, 8 Oct 2026; audit 9, NEW-2, as the Bank app's invites). Hiring a
 --- typed character ID put them on the staff list, which named whoever it was: a way round the name rule. Now nobody
 --- works anywhere until they say yes on their own phone. Declined, the sender's phone says "Job offer declined";
 --- accepted, they are hired at the offered rank (whip_core asks the sender's right to hire again then) and the staff
@@ -101,9 +101,9 @@ local OFFERS_PER_JOB = 10
 --- [id] = { id, jobId, job, roleId, role, fromCharId, fromName, toCharId, toName (nil: the sender may not see it), at }
 local offers, offerSeq = {}, 0
 
---- AFTER A TAKE-BACK OR A DECLINE, THE SAME SENDER WAITS BEFORE OFFERING THE SAME PERSON A JOB AGAIN
---- (audit 10, SEC-2), as the Bank app's invites (server/bank.lua). [fromCharId .. ':' .. toCharId] = when the last
---- offer between them was taken back or declined.
+--- AFTER A TAKE-BACK OR A DECLINE, THE SAME SENDER WAITS BEFORE OFFERING THE SAME PERSON A JOB AGAIN (Josh, 8 Oct 2026;
+--- audit 10, SEC-2), as the Bank app's invites (server/bank.lua). [fromCharId .. ':' .. toCharId] = when the last offer
+--- between them was taken back or declined.
 local AGAIN_S = 10
 local endedAt = {}
 

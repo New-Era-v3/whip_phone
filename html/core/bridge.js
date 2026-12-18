@@ -8,8 +8,11 @@
 // Lua -> page messages ({ type }): init, session, open, close, push, notify, cmd { cmd, down, rep }, time, status, module,
 //   unmodule, force { app, args, pad }, unforce
 export function createBridge({ mock = null } = {}) {
-  const inGame = typeof window.GetParentResourceName === 'function';
-  const resource = inGame ? window.GetParentResourceName() : 'whip_phone';
+  // a DUI page has no GetParentResourceName: it is told its resource in the address (?res=, client/prop.lua)
+  const res = new URLSearchParams(location.search).get('res');
+  const inGame = typeof window.GetParentResourceName === 'function' || !!res;
+  // the address first: inside a DUI GetParentResourceName may exist but not name this resource (whip_gunstore does the same)
+  const resource = res || (typeof window.GetParentResourceName === 'function' ? window.GetParentResourceName() : 'whip_phone');
   const listeners = new Set();
   const emit = (msg) => { for (const fn of listeners) { try { fn(msg); } catch (e) { console.error('[whip_phone] message handler', e); } } };
   window.addEventListener('message', (e) => { const d = e.data; if (d && typeof d === 'object' && typeof d.type === 'string') emit(d); });

@@ -1,8 +1,8 @@
-// PHONE SOUNDS — ringtones, the message tone and notification sounds, made in the page.
+// PHONE SOUNDS — ringtones, the message tone and notification sounds, made in the page (Josh, 12 Oct 2026).
 //
 // No audio files: a small Web Audio synth plays each sound from a score, notes on a voice or two. RINGTONES ring a call
 // in, round and round until it is answered, declined or missed: each is TEN SECONDS made to run straight back into its
-// own start, so it plays on with no gap at the seam. ALERTS are the message tone and the
+// own start (Josh, 13 Oct 2026), so it plays on with no gap at the seam. ALERTS are the message tone and the
 // notification sound. Calling out, the caller hears RINGBACK (the line ringing) until it is answered. The SIM keeps which
 // ringtone, which tones and how loud (Settings → Sounds; whip_phone:settings:save), so they go wherever the SIM goes, and
 // the server sends them with each call and text it rings in, in case this page has not had the SIM's session yet.
@@ -204,6 +204,7 @@ const ARCADE = [
 const ARCADE_ARP = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
 
 export const RINGTONES = {
+  royal: { label: 'Royal', file: 'royal/sounds/ringtone.mp3', gain: 0.9 },   // Royal Phone's (html/royal, GPL-3.0)
   marimba: { label: 'Marimba', every: LOOP, parts: [
     { voice: 'marimba', notes: bars(MARIMBA, S, (c) => MARIMBA_RIFF.map(([s, i]) => [s, c.t[i], 0.2])) },
     { voice: 'marimba', gain: 0.75, notes: bars(MARIMBA, S, (c) => [[0, c.bass, 0.4], [8, c.bass + 12, 0.4, 0.8]]) },
@@ -237,6 +238,7 @@ export const RINGTONES = {
 };
 
 export const ALERTS = {
+  royal: { label: 'Royal', file: 'royal/sounds/notification.mp3' },          // Royal Phone's
   note: { label: 'Note', voice: 'marimba', gain: 1, notes: N([[0, 84], [0.11, 91]]) },
   tritone: { label: 'Tri-tone', voice: 'bell', gain: 0.9, notes: N([[0, 79, 0.1], [0.12, 83, 0.1], [0.24, 88, 0.2]]) },
   ding: { label: 'Ding', voice: 'bell', gain: 1, notes: N([[0, 88, 0.25]]) },
@@ -246,6 +248,7 @@ export const ALERTS = {
   knock: { label: 'Knock', voice: 'wood', gain: 1, notes: N([[0, 55], [0.14, 55]]) },
   chord: { label: 'Chord', voice: 'pluck', gain: 0.8, notes: N([[0, 72], [0.01, 76], [0.02, 79], [0.03, 84]]) },
   vibrate: { label: 'Vibrate only', voice: 'buzz', gain: 1, notes: N([[0, 0, 0.22], [0.32, 0, 0.22]]) },
+  swoosh: { label: 'Swoosh', file: 'royal/sounds/message_sent.mp3' },      // Royal Phone's sent sound
   none: { label: 'None', notes: [] },
 };
 
@@ -253,7 +256,7 @@ export const ALERTS = {
 const RINGBACK = { voice: 'line', every: 6.0, gain: 1, notes: [[0, 0, 2.0, 1]] };
 
 /** What a SIM starts with (Config.Defaults on the server says the same; it wins when it says otherwise). */
-export const SOUND_DEFAULTS = { ringtone: 'marimba', messageTone: 'note', notifyTone: 'ding', soundVolume: 75 };
+export const SOUND_DEFAULTS = { ringtone: 'royal', messageTone: 'royal', notifyTone: 'royal', soundVolume: 75, uiSounds: true };
 export const SOUND_KEYS = Object.keys(SOUND_DEFAULTS);
 export const VOLUMES = [25, 50, 75, 100];
 
@@ -269,6 +272,54 @@ export function notesOf(score) {
   }
   list.sort((a, b) => a.t - b.t);
   return (score._notes = list);
+}
+
+/** A score that is a sound file (Royal Phone's tones) rather than notes. */
+const playable = (score) => !!score && (!!score.file || notesOf(score).length > 0);
+
+/** A sound file, fetched and decoded once: a promise of its AudioBuffer (null when it could not be had). */
+const buffers = {};
+function bufferOf(url) {
+  if (!buffers[url]) {
+    buffers[url] = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? ctx.decodeAudioData(b) : null)).catch(() => null);
+  }
+  return buffers[url];
+}
+
+/** Plays a sound file into its own bus, once or round and round (loop) for `maxS` at most. As Player: over, stop, setLevel. */
+class FilePlayer {
+  constructor(score, loop, level, maxS = Infinity) {
+    this.gain = score.gain ?? 1;
+    this.bus = ctx.createGain(); this.bus.gain.value = level * this.gain; this.bus.connect(out);
+    this.over = false; this.src = null;
+    bufferOf(score.file).then((buf) => {
+      if (this.over) return;
+      if (!buf) { this.finish(); return; }
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.loop = !!loop; src.connect(this.bus);
+      src.onended = () => this.finish();
+      src.start();
+      if (Number.isFinite(maxS)) src.stop(ctx.currentTime + maxS);
+      this.src = src;
+    });
+  }
+  finish() {
+    if (this.over) return;
+    this.over = true;
+    const bus = this.bus;
+    setTimeout(() => { try { bus.disconnect(); } catch (e) { /* already let go */ } }, 200);
+  }
+  stop() {
+    this.over = true;
+    try { if (this.src) this.src.stop(); } catch (e) { /* not started */ }
+    cut(this.bus);
+  }
+  setLevel(l) { this.bus.gain.value = l * this.gain; }
+}
+
+/** a Player for a score of notes, a FilePlayer for a file; passes: 1 once, Infinity round and round */
+function play(score, passes, level, maxS) {
+  return score.file ? new FilePlayer(score, passes === Infinity, level, maxS) : new Player(score, passes, level, maxS);
 }
 
 /** Cut a bus short: a quick fade (no click), then let it go. */
@@ -359,6 +410,7 @@ export class PhoneSounds {
       this.prefs.soundVolume = v;
       if (changed && this.loop) this.loop.setLevel(this.level());   // a ringing call follows it
     }
+    if (typeof p.uiSounds === 'boolean') this.prefs.uiSounds = p.uiSounds;
   }
 
   level() { return MASTER * (this.prefs.soundVolume / 100); }
@@ -373,8 +425,8 @@ export class PhoneSounds {
     if (playing === want) return;
     this.stopLoop();
     const score = want === 'ring' ? RINGTONES[this.prefs.ringtone] : want === 'back' ? RINGBACK : null;
-    if (!notesOf(score).length || !audio()) return;
-    this.loop = new Player(score, Infinity, this.level(), RING_MAX_S);
+    if (!playable(score) || !audio()) return;
+    this.loop = play(score, Infinity, this.level(), RING_MAX_S);
     this.loopKind = want;
   }
 
@@ -386,16 +438,16 @@ export class PhoneSounds {
   /** A notification: 'message' (the message tone) or 'notify' (the notification sound). */
   alert(which) {
     const score = ALERTS[which === 'message' ? this.prefs.messageTone : this.prefs.notifyTone];
-    if (!notesOf(score).length || !audio()) return;
-    new Player(score, 1, this.level());
+    if (!playable(score) || !audio()) return;
+    play(score, 1, this.level());
   }
 
   /** Settings: hear one before picking it (a ringtone's whole ten seconds, once; a tone). Ends the last preview. */
   previewTone(kind, id) {
     this.stopPreview();
     const score = kind === 'ringtone' ? RINGTONES[id] : ALERTS[id];
-    if (!notesOf(score).length || !audio()) return;
-    this.preview = new Player(score, 1, this.level());
+    if (!playable(score) || !audio()) return;
+    this.preview = play(score, 1, this.level(), 12);
   }
 
   stopPreview() {

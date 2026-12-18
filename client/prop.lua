@@ -1,433 +1,379 @@
--- whip_phone client: THE PHONE IN THE HAND (Config.PhoneMode 'prop', plan 015 phase 2). The Duo prop held in the
--- right hand, and the browser drawn on its screens.
+-- THE TRI-FOLD PROP (Dec 17: "props for it, the phone and the unfolded tablet, it should seamlessly unfold, DUI based,
+-- nice animations. Other players only see a fake screen, the home screen; only whoever uses it sees the phone itself").
 --
--- THE SCREEN is one DUI (html/screen.html, whip_core's DuiPage) laid out as the atlas (shared/atlas.lua). Its picture
--- replaces nerp_duo_live's two screen textures (AddReplaceTexture), which live in nerp_duo_live.ytd for that reason
--- (tools/prop/README.md). Only this client's nerp_duo_live shows it: the swap is per client, and only the owner holds
--- that model (everyone else's phone is nerp_duo, plan 015 phase 4). The browser is made when the phone comes out and
--- given back IDLE_MS after it is put away.
---
--- THE PROP is a local object (nobody else sees this one) on the right hand's prop bone. Its hinge turns with its own
--- fold clip, stopped at the fold's time (method b, chosen in phase 1: no native turns an object's bone). The hands
--- play the phone's own clips (client/prop_anim.lua, plan 015 phase 3), which also turn the hinge as the left hand
--- opens and shuts the lid; without them (a client that has not rejoined) the stock Config.PropPose and an eased hinge.
-
-Prop = {}
-
+-- The phone page runs in a DUI (html/index.html?dui=1, html/core/propframe.js): one atlas, the tablet screen at the top,
+-- the cover screen under it. Out, the owner holds their own copy of the prop (whip_tri_*_own, both screens sample that
+-- DUI) in the hand, and a camera eases in over the shoulder onto it: nothing is drawn over the screen. The wings swing
+-- open on their hinges as it unfolds. The NUI page has the focus and draws nothing: it catches keys and mouse buttons
+-- ('pk' / 'pm' / 'pw') and they are passed on to the DUI, the cursor mapped onto the screen through the prop's corners.
+-- Other players see the held prop (whip_core emotes trifold / trifoldtab: whip_tri_mid, its screens the home screen
+-- picture), its wings local on every client, folded to the holder's statebag triFold.
+-- Models: stream_enhanced/whip_tri*.ydr (built in D:\whiptest\phone_prop, tools/phone_game.py).
 local RES = GetCurrentResourceName()
-local MODEL = 'nerp_duo_live'                                     -- also its texture dictionary (nerp_duo_live.ytd)
-local LIVE_TEX = { 'nerp_duo_live_cover', 'nerp_duo_live_inner' }
-local FOLD_DICT, FOLD_CLIP = 'nerp_duo_prop', 'fold'              -- frame 0 shut, the end open flat
-local RT_TXD, RT_TEX = 'whip_phone_rt', 'screen'                  -- the browser's runtime texture
-local IDLE_MS = 120000                                            -- the browser given back this long after put away
-local LOAD_MS = 5000
-local FOLD_MS = 450                                               -- a fold or an unfold, eased at both ends
-local LOOK_MS = 500                                               -- the prop and the pose checked this often
--- Where it sits in the hand (PH_R_Hand), the grip the phone's clips were made with (plan 015): the back on the palm
--- and fingers, the hand on the phone's lower half, the fingers toward the hinge and round the spine, the thumb round
--- the free edge. tools/prop/anim_rig.py prints these from its GRIP_* settings; change them there and rebuild the clips
--- with them. (Phase 1's grip for the stock pose was pos 0 -0.012 0, rot 0 0 0; phase 3's palm-centred one, which put
--- the thumb through the screen, pos 0.0396 -0.0277 -0.0273.)
--- V6 attachment also applies to nearby players before the local phone is drawn.
-local GRIP = { bone = 28422, pos = vector3(0.112827, 0.030542, -0.017516), rot = vector3(74.532, 59.607, 100.844) }
-local STOCK = { bone = 28422, pos = vector3(0.0, -0.012, 0.0), rot = vector3(0.0, 0.0, 0.0) }
-local SCREEN_H = { phone = 0.13156, tablet = 0.13202 }            -- each display's height on the prop (metres)
+local SCALE = 2                                             -- the DUI at twice the atlas: sharp up close (propframe.js ?s=)
+local AW, AH = 1024 * SCALE, 1536 * SCALE                   -- the DUI atlas (propframe.js ATLAS)
+local REGION = { phone = { 0, 722 * SCALE, 390 * SCALE, 809 * SCALE }, tablet = { 0, 0, 1024 * SCALE, 722 * SCALE } }   -- x, y, w, h on the DUI
+-- hinges, in whip_tri_mid's space: rotate about local Z, the left wing closes first (to +180), then the right (-180)
+local HINGE = { l = { vec3(0.036197064, 0.00019, 0.0), 1.0 }, r = { vec3(-0.035107064, 0.00252, 0.0), -1.0 } }
+-- the live screen's corners in whip_tri_mid's space (top left, top right, bottom right, bottom left); it faces +Y, the
+-- viewer's left is +X
+local SCREEN = {
+    phone  = { vec3(0.036157, 0.00904, 0.075), vec3(-0.036157, 0.00904, 0.075), vec3(-0.036157, 0.00904, -0.075), vec3(0.036157, 0.00904, -0.075) },
+    tablet = { vec3(0.106371, 0.0, 0.075), vec3(-0.106371, 0.0, 0.075), vec3(-0.106371, 0.0, -0.075), vec3(0.106371, 0.0, -0.075) },
+}
+local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
+local function lerp(a, b, t) return a + (b - a) * t end
+local function easeInOut(t) return t < 0.5 and 4 * t * t * t or 1 - (-2 * t + 2) ^ 3 / 2 end
 
-local obj = nil          -- the object in the hand
-local held = false       -- the phone is out
-local view = 'phone'     -- the display in use: 'phone' (the cover screen, folded) or 'tablet' (the inner screens)
-local gen = 0            -- one per take: a put-away ends the take's loop
-local fold = { now = 0.0, from = 0.0, to = 0.0, t0 = 0, shown = -1.0, starting = false }
-local replaced = false   -- the screen textures are the browser's
-local posed = nil        -- the Config.PropPose entry the ped plays
-local foldOk = false     -- the fold clip loaded (without it the hinge stays at its rest pose, open flat)
+-- ---------------------------------------------------------------- the DUI
+local dui = nil
+PhoneDui = {}
+function PhoneDui.send(msg) if dui then SendDuiMessage(dui, json.encode(msg)) end end
 
---- A prop-mode line in F8, and for a developer in the server log too ([whip_phone][propdbg], server/prop_dev.lua):
---- the owner's F8 cannot be read from the server.
-function PropDebug(fmt, ...)
-    local line = fmt:format(...)
-    print('^5[whip_phone] prop: ' .. line .. '^7')
-    if Whip.core:HasDevTools() == true then TriggerServerEvent('whip_phone:propdbg', line:sub(1, 400)) end
+CreateThread(function()
+    dui = CreateDui(('nui://%s/html/index.html?dui=1&res=%s&s=%d'):format(RES, RES, SCALE), AW, AH)
+    local by = GetGameTimer() + 15000
+    while not IsDuiAvailable(dui) and GetGameTimer() < by do Wait(100) end   -- the handle is empty until it is up
+    if not IsDuiAvailable(dui) then print('^1[whip_phone] the phone screen (DUI) did not start^7') end
+    CreateRuntimeTextureFromDuiHandle(CreateRuntimeTxd(RES .. '_screen'), 'screen', GetDuiHandle(dui))
+    print(('[whip_phone] phone screen (DUI) up: %s'):format(tostring(IsDuiAvailable(dui))))
+end)
+
+-- ---------------------------------------------------------------- the phone in the hand, and the camera on it
+-- Out, the owner holds their own copy (whip_tri_*_own, the live DUI screen) where the emote holds the networked prop,
+-- which this client then does not draw, and a camera over the shoulder eases in onto it. o: the fold (0 phone, 1 tablet).
+local view, foldTo = 'hidden', 0.0
+local cur = { o = 0.0 }
+local anim = nil   -- { from, to, t0, dur } of o
+-- the camera in whip_tri_mid's space (the screen faces +Y): a little above and to the side, looking at the screen
+local CAM = { phone = { eye = vec3(-0.035, 0.235, 0.045), fov = 42.0 }, tablet = { eye = vec3(-0.03, 0.30, 0.055), fov = 42.0 } }
+local CAM_IN_MS, CAM_OUT_MS = 550, 450
+local function moveTo(ms) anim = { from = cur.o, to = foldTo, t0 = GetGameTimer(), dur = math.max(1, ms) } end
+
+local parts = nil   -- { mid, wing_l, wing_r }
+
+local function loadModel(name)
+    local h = joaat(name)
+    if not IsModelInCdimage(h) then return nil end
+    RequestModel(h)
+    local by = GetGameTimer() + 5000
+    while not HasModelLoaded(h) do if GetGameTimer() > by then return nil end Wait(0) end
+    return h
 end
 
-local function unreplace()
-    if not replaced then return end
-    replaced = false
-    for _, tex in ipairs(LIVE_TEX) do RemoveReplaceTexture(MODEL, tex) end
-    SetStreamedTextureDictAsNoLongerNeeded(MODEL)
-end
-
-local page = DuiPage.new({
-    name = 'whip_phone screen',
-    -- https://cfx-nui-<res>: the origin of the resource's NUI page too, so the page's posts pass the strict callback
-    -- check (route A) and its BroadcastChannel reaches the NUI page (route B: html/core/screen_bridge.js)
-    url = ('https://cfx-nui-%s/html/screen.html?res=%s'):format(RES, RES),
-    width = PhoneAtlas.w, height = PhoneAtlas.h,
-    txd = RT_TXD, tex = RT_TEX,
-    idleMs = function() return held and 0 or IDLE_MS end,
-    -- given back: the screens go black again, and the next page must say 'ready' before anything is sent to it
-    onGone = function()
-        unreplace()
-        PhoneScreen.ready(false)
-    end,
-    without = 'the phone in the hand has no screen',
-})
-
---- The browser's picture onto the prop's screens, once both are there: the dictionary in memory (AddReplaceTexture
---- finds the texture it swaps only then) and the page up and said ready. A swap made as the browser is created takes
---- a texture that is not the one it paints into on GTA V Enhanced: the screen stayed black (plan 015 fix pass A, A1).
-local function swap()
-    if replaced or not page:exists() or not PhoneScreen.isReady() or not HasStreamedTextureDictLoaded(MODEL) then return end
-    for _, tex in ipairs(LIVE_TEX) do AddReplaceTexture(MODEL, tex, RT_TXD, RT_TEX) end
-    replaced = true
-end
-PhoneScreen.onReady(function() if PhoneScreen.mode() == 'prop' then swap() end end)
-
---- The browser made (if it is not) and, once its page is ready, drawn on the prop's screens. Waits for the texture
---- dictionary: call it from a thread. false: no browser, or the dictionary is not there (an old client: quit FiveM
---- fully and join again).
----@return boolean
-function Prop.warm()
-    local ok = page:ensure()
-    if not ok then return false end
-    if replaced then return true end
-    if not Whip.core:LoadTextureDict(MODEL, 2000) then
-        PropDebug('texture dictionary %s did not load: the screen stays black (quit FiveM fully and join again)', MODEL)
-        return false
+local function spawn()
+    if parts then return true end
+    local p = {}
+    local at = GetEntityCoords(PlayerPedId())
+    for _, k in ipairs({ 'mid', 'wing_l', 'wing_r' }) do
+        local h = loadModel('whip_tri_' .. k .. '_own')
+        if not h then
+            for _, e in pairs(p) do DeleteEntity(e) end
+            print('^1[whip_phone] the phone model is not streamed: whip_tri_' .. k .. '_own^7')
+            return false
+        end
+        local e = CreateObject(h, at.x, at.y, at.z - 5.0, false, false, false)
+        SetEntityCollision(e, false, false)
+        SetEntityCanBeDamaged(e, false)
+        p[k] = e
     end
-    swap()   -- now if the page is ready, else when it says so (above)
+    parts = p
+    -- the model's own textures exist only once it is loaded: the DUI goes on them now (again after each load is harmless)
+    for _, m in ipairs({ 'whip_tri_mid_own', 'whip_tri_wing_l_own', 'whip_tri_wing_r_own' }) do
+        AddReplaceTexture(m, 'scr_own', RES .. '_screen', 'screen')
+    end
     return true
 end
 
---- One message to the page (client/screen.lua's PhoneScreen.send in prop mode).
-function Prop.send(msg) page:send(msg) end
-
---- The browser's handle for the DUI mouse natives, or nil.
-function Prop.dui() return page.dui end
-
-function Prop.entity() return obj end
---- Where the phone sits in the hand: { bone, pos, rot } (other players' phones are tied on the same way, client/others.lua).
-function Prop.grip() return GRIP end
-function Prop.view() return view end
-function Prop.isHeld() return held end
-
--- ---------------------------------------------------------------- the fold
-local function ease(t) return t < 0.5 and 2.0 * t * t or 1.0 - (-2.0 * t + 2.0) ^ 2 / 2.0 end
-
---- The hinge at `t` (0 shut, 1 open): the fold clip, stopped, at that time. A clip just started takes its time from
---- the next frame, so a (re)start is finished on the next call.
-local function showFold(t)
-    if not IsEntityPlayingAnim(obj, FOLD_DICT, FOLD_CLIP, 3) then
-        PlayEntityAnim(obj, FOLD_CLIP, FOLD_DICT, 1000.0, false, true, false, t, 0)
-        fold.starting = true
-        return
-    end
-    if fold.starting then
-        SetEntityAnimSpeed(obj, FOLD_DICT, FOLD_CLIP, 0.0)
-        fold.starting = false
-    end
-    SetEntityAnimCurrentTime(obj, FOLD_DICT, FOLD_CLIP, t)
-    -- Let the normal animation tick evaluate the attached object.
-    fold.shown = t
+local hidMid = nil   -- the held prop this client does not draw
+local function despawn()
+    if hidMid and DoesEntityExist(hidMid) then ResetEntityAlpha(hidMid) end
+    hidMid = nil
+    if not parts then return end
+    for _, e in pairs(parts) do if DoesEntityExist(e) then DeleteEntity(e) end end
+    parts = nil
 end
 
-local function foldTo(t)
-    if fold.to == t then return end
-    fold.from, fold.to, fold.t0 = fold.now, t, GetGameTimer()
-end
-
---- The hinge put at `t` now, no easing: the phone's clips drive it frame by frame (client/prop_anim.lua).
----@param t number 0 shut .. 1 open
-function Prop.holdFold(t)
-    fold.now, fold.from, fold.to = t, t, t
-end
-
---- Where the hinge is (0 shut .. 1 open).
-function Prop.foldNow() return fold.now end
-
--- ---------------------------------------------------------------- the pose and the object
-local function poseFor(v) return (Config.PropPose or {})[v] or (Config.PropPose or {}).phone end
-
-local function stopPose()
-    PropAnim.stop()
-    if not posed then return end
-    StopAnimTask(PlayerPedId(), posed.dict, posed.clip, 2.0)
-    posed = nil
-end
-
---- The hands into the pose for the display in use (upper body, looped, walking free). Left alone while the ped does
---- something else with its body (getting in a car, ragdolled, another emote): tried again on the next look.
-local function playPose()
-    if PropAnim.active() then return PropAnim.keep() end
-    local p = poseFor(view)
-    if not p then return end
-    local ped = PlayerPedId()
-    if posed and (posed.dict ~= p.dict or posed.clip ~= p.clip) then stopPose() end
-    if IsEntityPlayingAnim(ped, p.dict, p.clip, 3) then posed = p return end
-    if IsPedRagdoll(ped) or IsPedGettingIntoAVehicle(ped) or Whip.core:IsEmoting() then return end
-    if not HasAnimDictLoaded(p.dict) then
-        RequestAnimDict(p.dict)
-        return                                                 -- (played on a later look, once it has loaded)
+--- the own copy on the held prop, its wings at the fold, the held one not drawn here. Attached to the held PROP, not to
+--- the ped: a local custom model attached to the hand crashed the game (GTA5_Enhanced.exe+0x127bc94, Dec 17), as the
+--- iFruit did. Copying the held prop's coords each frame lagged a frame behind the hand when turning (Dec 17).
+--- false: the held prop is not there (yet).
+local function place()
+    local net = LocalPlayer.state.triMid
+    local mid = net and NetworkDoesNetworkIdExist(net) and NetToObj(net) or 0
+    if mid == 0 or not DoesEntityExist(mid) then return false end
+    -- alpha, not SetEntityLocallyInvisible: that hid the copy attached to it as well (Dec 17: "no phone")
+    if hidMid ~= mid then SetEntityAlpha(mid, 0, false); hidMid = mid end
+    if not IsEntityAttachedToEntity(parts.mid, mid) then
+        AttachEntityToEntity(parts.mid, mid, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, false, false, 2, true)
     end
-    TaskPlayAnim(ped, p.dict, p.clip, 8.0, -8.0, -1, 49, 0.0, false, false, false)
-    posed = p
-end
-
-local function removeObj()
-    if obj and DoesEntityExist(obj) then
-        DetachEntity(obj, false, false)
-        DeleteEntity(obj)
+    local c2 = 1.0 - cur.o                                  -- how closed: the left wing goes first, then the right over it
+    local a = { l = easeInOut(clamp(c2 * 2.0, 0.0, 1.0)), r = easeInOut(clamp(c2 * 2.0 - 1.0, 0.0, 1.0)) }
+    for k, hg in pairs(HINGE) do
+        local p = hg[1]
+        AttachEntityToEntity(parts['wing_' .. k], parts.mid, 0, p.x, p.y, p.z, 0.0, 0.0, 180.0 * a[k] * hg[2], false, false, false, false, 2, true)
     end
-    obj = nil
-end
-
-local gripReady = false
-local function attach(ped)
-    if not gripReady and PropAnim.active() then
-        gripReady = true
-        -- Existing clients can retain V4/V5 until they reconnect.
-        local duration = GetAnimDuration(Config.PropAnims.dict, 'closed_idle')
-        if math.abs(duration - 4.0) < 0.08 or math.abs(duration - 4.4) < 0.08 then
-            GRIP.pos = duration < 4.2 and vector3(0.09154, 0.03577, -0.02360) or vector3(0.09878, 0.03815, -0.03060)
-            GRIP.rot = vector3(90.0, 175.0, 0.0)
-            print('[phone3d-v7] older clips detected. Quit FiveM fully and reconnect.')
-        end
-        print(('[phone3d-v7] grip idle %.2fs (V7 = 5.20s)'):format(duration))
-    end
-    local g = PropAnim.active() and GRIP or STOCK
-    AttachEntityToEntity(obj, ped, GetPedBoneIndex(ped, g.bone), g.pos.x, g.pos.y, g.pos.z,
-        g.rot.x, g.rot.y, g.rot.z, true, true, false, false, 2, true)
-end
-
-local function spawnObj(hash)
-    removeObj()
-    local ped = PlayerPedId()
-    local at = GetEntityCoords(ped)
-    obj = CreateObject(hash, at.x, at.y, at.z + 0.2, false, false, false)
-    SetEntityCollision(obj, false, false)
-    attach(ped)
-    fold.shown, fold.starting = -1.0, false
-end
-
---- Each LOOK_MS while held: the object still there and on this ped (a new ped model replaces the ped), the pose, and
---- the browser counted as used.
-local function upkeep(hash)
-    local ped = PlayerPedId()
-    if not obj or not DoesEntityExist(obj) or not IsEntityAttachedToEntity(obj, ped) then
-        spawnObj(hash)
-    elseif foldOk and not fold.starting and not IsEntityPlayingAnim(obj, FOLD_DICT, FOLD_CLIP, 3) then
-        fold.shown = -1.0                                      -- the clip stopped: the hinge would sit open flat
-    else
-        local fixed = PropAnim.active() and PropAnim.checkGrip(obj, GRIP)            -- once a session: is the grip turned as meant?
-        if fixed then
-            GRIP.rot = fixed
-            attach(ped)
-        end
-    end
-    playPose()
-    page:used()
-end
-
-local function loop(mine, hash)
-    local lookAt = 0
-    while held and gen == mine do
-        local now = GetGameTimer()
-        PropAnim.holdFrame(now)
-        if fold.now ~= fold.to then
-            local k = math.min(1.0, (now - fold.t0) / FOLD_MS)
-            fold.now = k >= 1.0 and fold.to or fold.from + (fold.to - fold.from) * ease(k)
-        end
-        if now >= lookAt then
-            lookAt = now + LOOK_MS
-            upkeep(hash)
-        end
-        if obj and foldOk and (fold.starting or fold.now ~= fold.shown) then showFold(fold.now) end
-        Wait(0)
-    end
-end
-
--- ---------------------------------------------------------------- out and away
---- The phone into the hand, showing `mode` ('phone' folded, 'tablet' open). Waits for the model, the clip and the
---- screen: call it from a thread.
----@param mode 'phone'|'tablet'
----@return boolean ok
----@return string|nil why  'away' (put away meanwhile) or 'failed'
-function Prop.take(mode)
-    view = mode == 'tablet' and 'tablet' or 'phone'
-    held = true
-    gen = gen + 1
-    local mine = gen
-    Prop.warm()
-    local hash = Whip.core:LoadModel(MODEL, LOAD_MS)
-    if not hash then
-        PropDebug('model %s did not load (the ytyp or ydr is not loaded: quit FiveM fully and join again)', MODEL)
-        Whip.core:Notify('The phone could not come out (its model is not loaded). Quit FiveM fully and join again.', 'error')
-        if gen == mine then held = false end
-        return false, 'failed'
-    end
-    local clip = Whip.core:LoadAnimDict(FOLD_DICT, LOAD_MS)
-    if not (held and gen == mine) then
-        SetModelAsNoLongerNeeded(hash)
-        return false, 'away'
-    end
-    foldOk = clip == true
-    if not foldOk then PropDebug('the fold clip %s did not load: the phone will not fold', FOLD_DICT) end
-    local anims = PropAnim.load()
-    if not anims then Whip.core:LoadAnimDict(poseFor(view).dict, LOAD_MS) end
-    if not (held and gen == mine) then
-        SetModelAsNoLongerNeeded(hash)
-        return false, 'away'
-    end
-    spawnObj(hash)
-    SetModelAsNoLongerNeeded(hash)
-    if anims then
-        PropAnim.takeOut(view)       -- out of the pocket shut; unfolded by the left hand if it opens as the tablet
-    else
-        local t = view == 'tablet' and 1.0 or 0.0
-        fold.now, fold.from, fold.to = t, t, t
-        playPose()
-    end
-    CreateThread(function() loop(mine, hash) end)
     return true
 end
 
---- Put it away: the object goes, the hands are let go, and the browser's idle time starts. With the phone's clips the
---- hands fold it (if open) and pocket it first, and the object goes when they have (unless it is taken out meanwhile).
-function Prop.away()
-    if PropAnim.pocketing() then return end
-    held = false
-    gen = gen + 1
-    page:used()
-    if PropAnim.active() and obj and DoesEntityExist(obj) then
-        local mine, mineObj = gen, obj
-        PropAnim.putAway(function()
-            if held or gen ~= mine or obj ~= mineObj then return end
-            removeObj()
-        end)
-        CreateThread(function()                               -- the hinge keeps following the clips meanwhile
-            while not held and gen == mine and obj == mineObj and DoesEntityExist(mineObj) do
-                if foldOk and (fold.starting or fold.now ~= fold.shown) then showFold(fold.now) end
+local cam, leaving = nil, nil   -- leaving: when the camera's ease back out ends
+local function aimCam()
+    local k = easeInOut(clamp(cur.o, 0.0, 1.0))
+    local e = CAM.phone.eye + (CAM.tablet.eye - CAM.phone.eye) * k
+    local eye, at = GetOffsetFromEntityInWorldCoords(parts.mid, e.x, e.y, e.z), GetEntityCoords(parts.mid)
+    SetCamCoord(cam, eye.x, eye.y, eye.z)
+    PointCamAtCoord(cam, at.x, at.y, at.z)
+    SetCamFov(cam, lerp(CAM.phone.fov, CAM.tablet.fov, k))
+end
+
+-- ---------------------------------------------------------------- the mouse on the screen
+local cursorIn, lastX, lastY = false, -1, -1
+
+local function screenOf(mode)
+    local q = SCREEN[mode]
+    local out = {}
+    for i = 1, 4 do
+        local w = GetOffsetFromEntityInWorldCoords(parts.mid, q[i].x, q[i].y, q[i].z)
+        local ok, x, y = GetScreenCoordFromWorldCoord(w.x, w.y, w.z)
+        if not ok then return nil end
+        out[i] = { x, y }
+    end
+    return out
+end
+
+--- where a point on the screen (x, y, 0..1) is on the phone's screen (u, v, 0..1), through its 4 projected corners
+--- (tl, tr, br, bl): the inverse of the square-to-quad perspective map (Heckbert), so it holds for a screen seen at an
+--- angle, where a flat 3-corner map was off by up to a button on the far side (Dec 17: "some buttons are hard to click").
+function PhoneProp_unproject(q, x, y)
+    local x0, y0, x1, y1, x2, y2, x3, y3 = q[1][1], q[1][2], q[2][1], q[2][2], q[3][1], q[3][2], q[4][1], q[4][2]
+    local sx, sy = x0 - x1 + x2 - x3, y0 - y1 + y2 - y3
+    local dx1, dx2, dy1, dy2 = x1 - x2, x3 - x2, y1 - y2, y3 - y2
+    local den = dx1 * dy2 - dx2 * dy1
+    if math.abs(den) < 1e-12 then return nil end
+    local g, h = (sx * dy2 - dx2 * sy) / den, (dx1 * sy - sx * dy1) / den
+    local a, b, c = x1 - x0 + g * x1, x3 - x0 + h * x3, x0
+    local d, e, f = y1 - y0 + g * y1, y3 - y0 + h * y3, y0
+    local w = (d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d)
+    if math.abs(w) < 1e-12 then return nil end
+    return ((e - f * h) * x + (c * h - b) * y + (b * f - c * e)) / w, ((f * g - d) * x + (a - c * g) * y + (c * d - a * f)) / w
+end
+
+local function trackCursor(mode)
+    cursorIn = false
+    local s = screenOf(mode)
+    if not s then return end
+    local cx, cy = GetNuiCursorPosition()
+    local rw, rh = GetActiveScreenResolution()
+    local u, v = PhoneProp_unproject(s, cx / rw, cy / rh)
+    if not u or u < 0 or u > 1 or v < 0 or v > 1 then return end
+    cursorIn = true
+    local g = REGION[mode]
+    local x, y = math.floor(g[1] + u * (g[3] - 1)), math.floor(g[2] + v * (g[4] - 1))
+    if x ~= lastX or y ~= lastY then lastX, lastY = x, y; SendDuiMouseMove(dui, x, y) end
+end
+
+RegisterNUICallback('pm', function(d, cb)
+    cb({})
+    if not dui or type(d) ~= 'table' then return end
+    local b = (d.b == 'right' or d.b == 'middle') and d.b or 'left'
+    if d.down then if cursorIn then SendDuiMouseDown(dui, b) end else SendDuiMouseUp(dui, b) end
+end)
+RegisterNUICallback('pw', function(d, cb)
+    cb({})
+    if dui and cursorIn and type(d) == 'table' then SendDuiMouseWheel(dui, -math.floor(tonumber(d.dy) or 0), 0) end
+end)
+RegisterNUICallback('pk', function(d, cb)
+    cb({})
+    if type(d) ~= 'table' or type(d.key) ~= 'string' or #d.key > 24 then return end
+    PhoneDui.send({ type = 'key', key = d.key, code = tostring(d.code or ''), down = d.down == true, rep = d.rep == true,
+        shift = d.shift == true, ctrl = d.ctrl == true, alt = d.alt == true })
+end)
+
+-- ---------------------------------------------------------------- the page says
+RegisterNUICallback('fold', function(d, cb)
+    cb({})
+    foldTo = (type(d) == 'table' and tonumber(d.to) or 0) >= 0.5 and 1.0 or 0.0
+    LocalPlayer.state:set('triFold', foldTo, true)
+    moveTo(clamp(tonumber(d.ms) or 600, 0, 2000))
+end)
+RegisterNUICallback('pose', function(d, cb)
+    cb({})
+    -- shortcut: the camera app's pose (held up as a lens) is not shown on the prop yet
+end)
+
+--- client/main.lua: what the page shows now (hidden | peek | phone | tablet)
+function PhoneProp_state(v)
+    if v == view then return end
+    print('[whip_phone] phone shows: ' .. tostring(v))
+    view = v
+    if v == 'hidden' or v == 'peek' then foldTo = 0.0; LocalPlayer.state:set('triFold', 0.0, true); moveTo(420) end
+end
+
+-- the hold anims (whip_core emote_list 'trifold' / 'trifoldtab') sway: the close-up wants a still hand, so they stand
+-- on one frame while the phone is open. SetEntityAnimSpeed only holds for the frame it is called in.
+local HOLDS = { { 'whip_phone@', 'cellphone_text_read_base' }, { 'amb@world_human_tourist_map@male@base', 'base' } }
+local held = {}
+local function stillHand()
+    local ped = PlayerPedId()
+    for i, h in ipairs(HOLDS) do
+        if IsEntityPlayingAnim(ped, h[1], h[2], 3) then
+            if not held[i] then SetEntityAnimCurrentTime(ped, h[1], h[2], 0.0); held[i] = true end
+            SetEntityAnimSpeed(ped, h[1], h[2], 0.0)
+        else
+            held[i] = nil
+        end
+    end
+end
+
+-- the frame loop: only while the phone is out, or its camera is easing back
+CreateThread(function()
+    while true do
+        local shown = view == 'phone' or view == 'tablet'
+        if not shown and cam and not leaving then
+            leaving = GetGameTimer() + CAM_OUT_MS
+            RenderScriptCams(false, true, CAM_OUT_MS, true, false)
+        elseif shown and leaving then
+            leaving = nil
+            RenderScriptCams(true, true, CAM_IN_MS, true, false)
+        end
+        if not shown and not cam then
+            if parts then despawn() end
+            Wait(100)
+        elseif spawn() then
+            if anim then
+                local k = clamp((GetGameTimer() - anim.t0) / anim.dur, 0.0, 1.0)
+                cur.o = lerp(anim.from, anim.to, easeInOut(k))
+                if k >= 1.0 then anim = nil end
+            end
+            if not place() then
+                -- no held prop: not out yet (the emote is starting), or already gone (put away): the copy goes with it
+                if not shown then
+                    if cam then RenderScriptCams(false, true, CAM_OUT_MS, true, false); DestroyCam(cam, false); cam, leaving = nil, nil end
+                    despawn()
+                else
+                    for _, e in pairs(parts) do SetEntityLocallyInvisible(e) end
+                end
+                Wait(0)
+                goto continue
+            end
+            if shown then stillHand() end
+            if not cam then
+                cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+                aimCam()
+                RenderScriptCams(true, true, CAM_IN_MS, true, false)
+            end
+            aimCam()
+            if leaving and GetGameTimer() >= leaving then
+                DestroyCam(cam, false); cam, leaving = nil, nil
+                despawn()
+            elseif shown and not anim then
+                trackCursor(foldTo >= 0.5 and 'tablet' or 'phone')
+            else
+                cursorIn = false
+            end
+            Wait(0)
+        else
+            Wait(500)
+        end
+        ::continue::
+    end
+end)
+
+-- ---------------------------------------------------------------- the held prop's wings, on every client
+-- The held prop (whip_tri_mid, a networked emote prop) is one part: each client hangs the two wings on it locally and
+-- folds them to its holder's statebag triFold, eased. The holder says which object it is (triMid: its net id).
+local holders = {}   -- [server id] = { mid, l, r, o }
+
+local function dropWings(sid)
+    local h = holders[sid]
+    if not h then return end
+    for _, k in ipairs({ 'l', 'r' }) do if h[k] and DoesEntityExist(h[k]) then DeleteEntity(h[k]) end end
+    holders[sid] = nil
+end
+
+-- the holder: find our held whip_tri_mid while the phone is out, and name it
+CreateThread(function()
+    local mh, named = joaat('whip_tri_mid'), nil
+    while true do
+        Wait(250)   -- quick: the camera waits for it
+        local mine = nil
+        if view ~= 'hidden' then
+            local ped = PlayerPedId()
+            for _, obj in ipairs(GetGamePool('CObject')) do
+                if GetEntityModel(obj) == mh and IsEntityAttachedToEntity(obj, ped) and NetworkGetEntityIsNetworked(obj) then mine = ObjToNet(obj) break end
+            end
+        end
+        if mine ~= named then named = mine; LocalPlayer.state:set('triMid', mine, true) end
+    end
+end)
+
+-- everyone: wings on every holder's prop nearby
+CreateThread(function()
+    while true do
+        local me = GetEntityCoords(PlayerPedId())
+        local seen = {}
+        for _, pl in ipairs(GetActivePlayers()) do
+            local sid = GetPlayerServerId(pl)
+            local net = Player(sid).state.triMid
+            if pl ~= PlayerId() and net and NetworkDoesNetworkIdExist(net) then   -- our own: the own copy is drawn
+                local mid = NetToObj(net)
+                if mid ~= 0 and DoesEntityExist(mid) and #(GetEntityCoords(mid) - me) < 40.0 then
+                    seen[sid] = true
+                    local h = holders[sid]
+                    if h and h.mid ~= mid then dropWings(sid); h = nil end
+                    if not h then
+                        h = { mid = mid, o = tonumber(Player(sid).state.triFold) or 0.0 }
+                        for _, k in ipairs({ 'l', 'r' }) do
+                            local m = loadModel('whip_tri_wing_' .. k)
+                            if m then
+                                h[k] = CreateObject(m, me.x, me.y, me.z - 5.0, false, false, false)
+                                SetEntityCollision(h[k], false, false)
+                            end
+                        end
+                        holders[sid] = h
+                    end
+                end
+            end
+        end
+        for sid in pairs(holders) do if not seen[sid] then dropWings(sid) end end
+        if next(holders) then
+            local t0 = GetGameTimer()
+            while GetGameTimer() - t0 < 500 do
+                for sid, h in pairs(holders) do
+                    if DoesEntityExist(h.mid) then
+                        local want = tonumber(Player(sid).state.triFold) or 0.0
+                        h.o = h.o + clamp(want - h.o, -0.03, 0.03)           -- about 0.6 s end to end
+                        local c2 = 1.0 - h.o
+                        local a = { l = easeInOut(clamp(c2 * 2.0, 0.0, 1.0)), r = easeInOut(clamp(c2 * 2.0 - 1.0, 0.0, 1.0)) }
+                        for k, hg in pairs(HINGE) do
+                            local p = hg[1]
+                            if h[k] then AttachEntityToEntity(h[k], h.mid, 0, p.x, p.y, p.z, 0.0, 0.0, 180.0 * a[k] * hg[2], false, false, false, false, 2, true) end
+                        end
+                    end
+                end
                 Wait(0)
             end
-        end)
-        return
+        else
+            Wait(500)
+        end
     end
-    removeObj()
-    stopPose()
-end
+end)
 
---- The display in use changed (the page's fold): the hinge turns to it and the hands follow.
----@param v 'phone'|'tablet'
-function Prop.setView(v)
-    if v ~= 'phone' and v ~= 'tablet' then return end
-    view = v
-    -- the phone's clips turn the hinge with the left hand (unfold / fold); without them it eases over FOLD_MS
-    if held and PropAnim.toView(v) then return end
-    foldTo(v == 'tablet' and 1.0 or 0.0)
-    if held then playPose() end
-end
+-- /tripose x y z rx ry rz : moves the held prop in the hand (this client only), to find its place; prints the line
+RegisterCommand('tripose', function(_, a)
+    local net = LocalPlayer.state.triMid
+    if not net then return print('[whip_phone] take the phone out first') end
+    local mid = NetToObj(net)
+    local v = {}
+    for i = 1, 6 do v[i] = tonumber(a[i]) or 0.0 end
+    AttachEntityToEntity(mid, PlayerPedId(), GetPedBoneIndex(PlayerPedId(), 28422), v[1], v[2], v[3], v[4], v[5], v[6], true, true, false, true, 1, true)
+    print(('[whip_phone] offset = { %.3f, %.3f, %.3f }, rot = { %.1f, %.1f, %.1f }'):format(v[1], v[2], v[3], v[4], v[5], v[6]))
+end, false)
 
---- The browser's runtime texture, and the live model with the screen textures it replaces (client/prop_dev.lua's
---- screen checks: rt, solid).
-function Prop.rt() return RT_TXD, RT_TEX, MODEL, LIVE_TEX end
-
---- A developer's check (/phoneprop baked): the held phone as another model of the same prop (nerp_duo, the wallpaper
---- baked in), or its own again with nil. From a thread.
----@param name string|nil
----@return boolean
-function Prop.devModel(name)
-    if not held then return false end
-    local hash = Whip.core:LoadModel(name or MODEL, LOAD_MS)
-    if not hash or not held then return false end
-    spawnObj(hash)
-    SetModelAsNoLongerNeeded(hash)
-    return true
-end
-
---- Put away and give the browser back now (a developer's mode change, client/prop_dev.lua).
-function Prop.release()
-    Prop.away()
-    page:release()
-end
-
---- A developer's grip tuning (/phoneprop pos | rot, client/prop_dev.lua): the held phone moves at once.
-function Prop.setGrip(pos, rot)
-    if pos then GRIP.pos = pos end
-    if rot then GRIP.rot = rot end
-    if obj and DoesEntityExist(obj) then attach(PlayerPedId()) end
-end
-
--- ---------------------------------------------------------------- the screens in the world
-local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
-local function rotZ(v, a)
-    local c, s = math.cos(a), math.sin(a)
-    return vector3(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
-end
-
---- The prop's origin and axes in the world, from the entity itself (so the hand's pose this frame is in them).
-local function frame()
-    local p = GetOffsetFromEntityInWorldCoords(obj, 0.0, 0.0, 0.0)
-    return {
-        p = p,
-        x = GetOffsetFromEntityInWorldCoords(obj, 1.0, 0.0, 0.0) - p,
-        y = GetOffsetFromEntityInWorldCoords(obj, 0.0, 1.0, 0.0) - p,
-        z = GetOffsetFromEntityInWorldCoords(obj, 0.0, 0.0, 1.0) - p,
-    }
-end
-
---- Where a ray in the screen's own frame meets screen `s` (shared/atlas.lua), in page px. nil: it misses, or comes
---- from behind the screen.
-local function onScreen(o, d, s)
-    if d.y * s.facing >= 0.0 then return nil end
-    local t = (s.y - o.y) / d.y
-    if t <= 0.0 then return nil end
-    local x, z = o.x + d.x * t, o.z + d.z * t
-    if x < s.x0 or x > s.x1 or z < s.z0 or z > s.z1 then return nil end
-    local u = (x - s.x0) / (s.x1 - s.x0)
-    if s.flipU then u = 1.0 - u end
-    local v = (s.z1 - z) / (s.z1 - s.z0)
-    return s.px0 + u * s.pw, s.py0 + v * s.ph
-end
-
---- Where a world ray (from the camera) meets the display in use, in page px (the atlas), or nil.
----@param origin vector3
----@param dir vector3
----@return number|nil px
----@return number|nil py
-function Prop.hit(origin, dir)
-    if not obj or not DoesEntityExist(obj) then return nil end
-    local f = frame()
-    local rel = origin - f.p
-    local o = vector3(dot(rel, f.x), dot(rel, f.y), dot(rel, f.z))
-    local d = vector3(dot(dir, f.x), dot(dir, f.y), dot(dir, f.z))
-    -- the cover half turned back to its rest pose (open flat), where its screens were measured
-    local back = -math.pi * (1.0 - fold.now)
-    local S = PhoneAtlas.screens
-    if view == 'tablet' then
-        local px, py = onScreen(o, d, S.innerR)
-        if px then return px, py end
-        return onScreen(rotZ(o, back), rotZ(d, back), S.innerL)
-    end
-    return onScreen(rotZ(o, back), rotZ(d, back), S.cover)
-end
-
---- The display in use in the world: its centre, the way it faces, and its height (metres). nil while not held.
----@return vector3|nil centre
----@return vector3|nil normal
----@return number|nil height
-function Prop.screenFrame()
-    if not obj or not DoesEntityExist(obj) then return nil end
-    local f = frame()
-    -- Frame the stationary half throughout the swing, not the back of the rotating cover.
-    local s, t = PhoneAtlas.screens.cover, fold.now
-    local x = -0.5 * (s.x0 + s.x1) * (1.0 - t)
-    local y = PhoneAtlas.screens.innerR.y * t - s.y * (1.0 - t)
-    return f.p + f.x * x + f.y * y, f.y * -1.0, SCREEN_H.phone + (SCREEN_H.tablet - SCREEN_H.phone) * t
-end
-
-AddEventHandler('onResourceStop', function(res)
-    if res ~= RES then return end
-    removeObj()
-    stopPose()
-    unreplace()   -- (whip_core's DuiPage gives the browser back by itself)
+AddEventHandler('onResourceStop', function(r)
+    if r ~= RES then return end
+    despawn()
+    if cam then RenderScriptCams(false, false, 0, true, false); DestroyCam(cam, false) end
+    for sid in pairs(holders) do dropWings(sid) end
+    if dui then DestroyDui(dui) end
 end)

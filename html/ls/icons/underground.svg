@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d4bf0"/><stop offset="1" stop-color="#3d137a"/></linearGradient>
+  <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <radialGradient id="sack" cx="40" cy="52" r="42" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#efe4cf"/><stop offset="1" stop-color="#c9b896"/>
+  </radialGradient>
+  <linearGradient id="neck" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9cbb0"/><stop offset=".45" stop-color="#f7efe0"/><stop offset="1" stop-color="#c2b08c"/></linearGradient>
+  <linearGradient id="rope" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6cf6a"/><stop offset="1" stop-color="#b9862a"/></linearGradient>
+  <filter id="drop" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="2.6" flood-color="#14052e" flood-opacity=".6"/></filter>
+</defs>
+<rect width="100" height="100" fill="url(#g)"/>
+<path d="M0 0h100v44C70 50 30 50 0 44z" fill="url(#s)"/>
+<g filter="url(#drop)">
+  <!-- the ears of the sack above the tie -->
+  <path d="M37.5 33.5c-2.5-4-3-8.5-.5-11.5 2.6 1.6 5.4 3.6 7.5 6.4 1.6-3.8 3.6-6.6 5.5-8.4 1.9 1.8 3.9 4.6 5.5 8.4 2.1-2.8 4.9-4.8 7.5-6.4 2.5 3 2 7.5-.5 11.5z" fill="url(#neck)"/>
+  <!-- the body -->
+  <path d="M38.5 38.5C26 46 19 58.5 20.5 70.5 22 82.5 33 88.5 50 88.5s28-6 29.5-18c1.5-12-5.5-24.5-18-32z" fill="url(#sack)"/>
+  <!-- the tie and its knot -->
+  <rect x="35.5" y="33.2" width="29" height="7.2" rx="3.6" fill="url(#rope)"/>
+  <path d="M36.5 35.2h27M36.5 38.4h27" stroke="#8c6216" stroke-opacity=".45" stroke-width=".9"/>
+  <path d="M58.5 39.8c2.6 2.4 3.4 5.6 2.2 8.6M61 39.6c3.6 1.6 5.6 4.6 5.2 8" fill="none" stroke="url(#rope)" stroke-width="2.6" stroke-linecap="round"/>
+</g>
+<!-- folds in the canvas -->
+<path d="M34 48c-5 6-7 13-6 20M63 46c4 4 7 9 8 14" fill="none" stroke="#9c8862" stroke-opacity=".35" stroke-width="1.4" stroke-linecap="round"/>
+<!-- the dollar sign, printed -->
+<g fill="none" stroke="#4a1891" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M57.5 56.5c-1.6-2.6-4.4-3.8-7.5-3.8-4.2 0-7.2 2.2-7.2 5.4 0 7.6 15.2 4 15.2 11.8 0 3.3-3.3 5.6-7.9 5.6-3.5 0-6.6-1.5-8-4.2"/>
+  <path d="M50 48.5v4.2M50 75.5v4.2"/>
+</g>
+<rect x=".75" y=".75" width="98.5" height="98.5" rx="21" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="1.5"/>
+</svg>

@@ -47,7 +47,8 @@ export const kit = {
   esc, data, digits, fmtNumber, toMs, fmtTime, fmtWhen, fmtDuration, initials, picUrl, frameStyle, icons: I,
 
   /** a full-screen app page; give each sub-screen its own key so switching screens animates (slide: true) */
-  screen: (key, inner, { slide = false, cls = '' } = {}) => `<div class="app${slide ? ' slide-in' : ''}${cls ? ' ' + cls : ''}" data-k="${esc(key)}">${inner}</div>`,
+  // has-split: a two-pane screen (K.split), so the tablet's one-column rule (theme css) leaves it alone
+  screen: (key, inner, { slide = false, cls = '' } = {}) => `<div class="app${slide ? ' slide-in' : ''}${cls ? ' ' + cls : ''}${String(inner).includes('<div class="split">') ? ' has-split' : ''}" data-k="${esc(key)}">${inner}</div>`,
   /** nav bar: back button (act defaults to the OS back), centred title, right-hand actions html */
   nav: ({ back = null, title = '', right = '', act = 'os:back', d = {} } = {}) =>
     `<div class="nav">${back != null ? `<button class="back" data-act="${act}" ${data(d)} data-hint="Back">${GLYPH.back}<span>${esc(back)}</span></button>` : '<span></span>'}` +
@@ -94,18 +95,6 @@ export const kit = {
   /** a bottom sheet (centred card on the tablet); close = the action that dismisses it */
   sheet: ({ title = '', body = '', close }) =>
     `<div class="sheet-bg" data-act="${close}" data-nofocus></div><div class="sheet"><div class="grab"></div>${title ? `<h3>${esc(title)}</h3>` : ''}${body}</div>`,
-  /** a centred alert: title, text, buttons [{ label, act, d, kind }] (kind: '' filled, 'gray', 'red', 'glass'); close =
-   *  the action a tap outside runs. Three or more buttons stack. */
-  alert: ({ title = '', text = '', buttons = [], close = '' }) =>
-    `<div class="alert-bg"${close ? ` data-act="${close}"` : ''} data-nofocus></div><div class="alert glass-thick">${title ? `<b>${esc(title)}</b>` : ''}${text ? `<p>${esc(text)}</p>` : ''}` +
-    `<div class="al-btns${buttons.length > 2 ? ' col' : ''}">${buttons.map((b) => `<button class="btn${b.kind ? ' ' + b.kind : ''}" data-act="${b.act}" ${data(b.d || {})}>${esc(b.label)}</button>`).join('')}</div></div>`,
-  /** an action sheet: items [{ label, act, d, tone: 'danger', icon }], a title over them, a Cancel (close) under them */
-  actionSheet: ({ title = '', items = [], close, cancel = 'Cancel' }) =>
-    `<div class="sheet-bg" data-act="${close}" data-nofocus></div><div class="asheet"><div class="asheet-g glass-thick">${title ? `<div class="asheet-t">${esc(title)}</div>` : ''}` +
-    `${items.map((it) => `<button class="${it.tone || ''}" data-act="${it.act}" ${data(it.d || {})}>${it.icon || ''}${esc(it.label)}</button>`).join('')}</div>` +
-    `<div class="asheet-g glass-thick"><button class="cancel" data-act="${close}">${esc(cancel)}</button></div></div>`,
-  /** a switch on its own (rows have theirs: row({ toggle })) */
-  toggle: ({ on = false, act, d = {}, hint = 'Toggle' }) => `<button class="sw${on ? ' on' : ''}" data-act="${act}" ${data(d)} data-hint="${esc(hint)}" aria-pressed="${on}"></button>`,
   /** two columns on the tablet: a list on the left, the selected item on the right */
   split: (side, main, key = '') => `<div class="split"><div class="side">${side}</div><div class="main"${key ? ` data-k="${esc(key)}"` : ''}>${main}</div></div>`,
 };

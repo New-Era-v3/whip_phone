@@ -4,7 +4,7 @@
 -- Each handler is fn(source, player, args): player is whip_core's sheet (charId, fullName), args what the
 -- module sent. Answer the data, or false, 'reason' (the player sees it).
 --
--- WHOSE DATA. SIM-scoped (contacts, messages, calls): the number of the SIM in the
+-- WHOSE DATA (Josh, 7 Oct 2026). SIM-scoped (contacts, messages, calls): the number of the SIM in the
 -- phone the player holds now, worked out on every request (Sim.numberOf) — with someone else's SIM you are
 -- them on the phone; the home arrangement and the wallpaper too. Device-scoped (the rest of the look): the phone
 -- item. Character-scoped apps (bank, business, later) use `player`, whatever SIM is in.
@@ -39,12 +39,13 @@ end
 PhoneDB.call, PhoneDB.NET_DOWN = db, NET_DOWN   -- for server/calls.lua
 
 -- ---------------------------------------------------------------- settings (on the phone item; the SIM's on the SIM)
--- No layout: it follows the input on the page. One stored before is dropped here, so it is neither
+-- No layout: it follows the input on the page (Josh, 12 Oct 2026). One stored before is dropped here, so it is neither
 -- sent nor saved again.
 local function id32(v) return type(v) == 'string' and #v <= 32 and v:match('^[%w_%-]+$') and v or nil end
 
---- What goes where the SIM goes: its wallpaper, and how it sounds — its ringtone, its message tone, its notification
---- sound and its volume (html/core/sounds.js has the tones; an id the page does not know, it leaves).
+--- What goes where the SIM goes (Josh, 12 Oct 2026): its wallpaper, and how it sounds — its ringtone, its message
+--- tone, its notification sound and its volume (html/core/sounds.js has the tones; an id the page does not know, it
+--- leaves).
 local SIM_KEYS = { 'wallpaper', 'ringtone', 'messageTone', 'notifyTone', 'soundVolume' }
 local SOUND_KEYS = { 'ringtone', 'messageTone', 'notifyTone', 'soundVolume' }
 
@@ -53,6 +54,7 @@ local function cleanSettings(s)
     local out = {}
     out.wallpaper = id32(s.wallpaper)
     if type(s.dnd) == 'boolean' then out.dnd = s.dnd end
+    if type(s.uiSounds) == 'boolean' then out.uiSounds = s.uiSounds end   -- system sounds: the phone's own, not the SIM's
     out.theme = id32(s.theme)
     out.ringtone, out.messageTone, out.notifyTone = id32(s.ringtone), id32(s.messageTone), id32(s.notifyTone)
     local vol = math.tointeger(tonumber(s.soundVolume))
@@ -97,8 +99,8 @@ local function cleanHome(h)
     return out
 end
 
---- The look the phone shows. THE WALLPAPER IS THE SIM'S: it goes where the SIM goes, so someone using your SIM sees
---- your wallpaper. SO ARE ITS SOUNDS: its ringtone, its tones, its volume.
+--- The look the phone shows. THE WALLPAPER IS THE SIM'S (Josh, 12 Oct 2026): it goes where the SIM goes, so
+--- someone using your SIM sees your wallpaper. SO ARE ITS SOUNDS (the same day): its ringtone, its tones, its volume.
 --- A SIM without one shows the phone's own (no SIM: the phone's own), and always one: the next session must put the last
 --- SIM's away. The rest (Do Not Disturb) is the phone's.
 local function settingsOf(sim, player)
@@ -153,7 +155,7 @@ Whip.register(function()
         if args.first == true then Sim.choose(source, nil) end
         local s, why = Sim.resolve(source, player)
         if not s then return false, why end
-        -- THE NAME IS THE SIM'S OWNER'S (someone else's SIM showed the holder's own name): the
+        -- THE NAME IS THE SIM'S OWNER'S (Josh, 12 Oct 2026: someone else's SIM showed the holder's own name): the
         -- phone is whoever's number is in it. No SIM, no name ("Your phone").
         local name = nil
         if s.owner and player and s.owner == player.charId then
@@ -362,6 +364,7 @@ Whip.register(function()
             local r = rows[i]
             out[#out + 1] = { id = r.messageId, me = r.senderNumber == me, text = r.content, time = secs(r.t) }
         end
+        if PhoneAttach then PhoneAttach.forDirect(out) end   -- photos and locations on texts (server/groups.lua)
         return out
     end)
 
@@ -407,7 +410,7 @@ Whip.register(function()
     -- ---------------------------------------------------------------- the SIM page (Settings): my numbers
     -- -> { current = number|nil, state, currentMine, currentLocked, numbers = { { number, locked }, ... } } (the
     -- character's own). currentMine: the SIM in this phone is theirs, so they may lock it; anyone else holding it (a
-    -- stolen phone) sees its lock greyed out. whip_phone:settings:lock refuses them either way.
+    -- stolen phone) sees its lock greyed out (Josh, 12 Oct 2026). whip_phone:settings:lock refuses them either way.
     cb('whip_phone:settings:numbers', LIGHT, function(source, player)
         local s = Sim.resolve(source, player)
         return { current = s and s.number or nil, state = s and s.state or 'nophone',

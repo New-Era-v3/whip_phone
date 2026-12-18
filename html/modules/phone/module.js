@@ -11,23 +11,6 @@
   const TABS = [['recents', 'Recents', I.recent], ['contacts', 'Contacts', I.person], ['keypad', 'Keypad', I.keypad]];
   const ENDED = { ended: 'Call ended', declined: 'Declined', busy: 'Busy', unavailable: 'Unavailable', missed: 'No answer', failed: 'Call failed' };
   const CALL_KEY = 'call';                                   // the incoming-call capsule's notify key
-  /** FLUID LAYOUT (plan 015 phase 6), the same in each built-in app: `.fl` holds a list pane (.fl-s) and a detail pane
-   *  (.fl-m). A box 680px or wider shows both; a narrower one shows the list (.fl-l) or the detail (.fl-d). Sheets in a
-   *  narrow box are bottom sheets whatever the display (the core's tablet card is 500px wide).
-   *  shortcut: copied per module (modules must stand alone); a fluid kit.split/sheet in core style.js would replace it. */
-  const FL_CSS = (id) => `
-.fl{display:flex;flex:1;min-height:0}
-.fl>.fl-s,.fl>.fl-m{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
-.fl-d>.fl-s,.fl-l>.fl-m{display:none}
-.fl-d>.fl-m{animation:slide-in .38s var(--ease) both}
-@container app (min-width:680px){
-.fl>.fl-s{display:flex;flex:none;width:clamp(280px,36%,380px);border-right:.5px solid var(--sep)}
-.fl>.fl-m{display:flex;animation:none}
-}
-@container app (max-width:539px){
-.m-${id} .sheet{left:6px;right:6px;width:auto;margin-left:0;top:auto;bottom:6px;transform:none;max-height:calc(100% - 12px);overflow-y:auto;animation:up .38s var(--ease) both}
-}
-`;
   let ticker = null, clearer = null;
 
   const digits = K.digits;
@@ -57,21 +40,35 @@
    * A call shows one of two ways (c.full):
    * - capsule: the phone is put away, the player is in an app, or the call screen was hidden (B, or its Hide
    *   button). One capsule for the whole call: Decline / Answer while it rings in, then its time (or "Calling…")
-   *   with Speaker and End call. Up until the call is over.
+   *   with Speaker and End call (Josh, 12 Oct 2026). Up until the call is over.
    * - full screen: the call screen. Calls you make start on it; an incoming one takes the home or lock screen, or
    *   comes up when the phone is taken out. Tapping the capsule brings it back.
    */
   const homeInFront = (p) => p.visible && !p.app;
   /** the call's state in words: the call screen's line and the capsule's */
   function stateText(c) {
-    return c.state === 'incoming' ? 'Incoming call' : c.state === 'dialing' ? 'Calling…' : c.state === 'ringing' ? 'Ringing…'
+    return c.state === 'incoming' ? (c.group ? 'Adding you to a call' : 'Incoming call') : c.state === 'dialing' ? 'Calling…' : c.state === 'ringing' ? 'Ringing…'
       : c.state === 'connecting' ? 'Connecting…' : c.state === 'active' ? K.fmtDuration((Date.now() - c.since) / 1000) : c.reason || 'Call ended';
   }
-  /** THE CALL'S SOUND: the SIM's ringtone while a call rings in, the line ringing while one you made rings at the
-   *  other end, and quiet otherwise. Asked at every change of the call (capsule, finish). */
+  /** THE CALL'S SOUND (Josh, 12 Oct 2026): the SIM's ringtone while a call rings in, the line ringing while one you
+   *  made rings at the other end, and quiet otherwise. Asked at every change of the call (capsule, finish). */
   function callSound(app) {
     const c = app.state.call;
     app.ring(!c ? null : c.state === 'incoming' ? 'ring' : c.state === 'ringing' ? 'back' : null);
+  }
+  /** GROUP CALLS (Dec 1): everyone else on the call (server pushes 'members'); empty: a call between two */
+  const isGroup = (c) => !!(c && c.members && c.members.length > 1);
+  const callTitle = (app, c) => isGroup(c) ? `Group call · ${c.members.filter((m) => m.state === 'active').length + 1}` : app.contacts.name(c.number);
+  /** the Add picker on the call screen: a contact, or a typed number, rings into this call */
+  function addPicker(app, c) {
+    const a = c.adding, q = String(a.q || '').trim().toLowerCase();
+    const on = new Set([digits(c.number), ...(c.members || []).map((m) => digits(m.number)), digits(app.session.number)]);
+    const list = app.contacts.sorted.filter((x) => !on.has(digits(x.number)) && (!q || String(x.name).toLowerCase().includes(q) || digits(x.number).includes(digits(q) || '\u0000'))).slice(0, 5);
+    const typed = digits(a.q || '');
+    return `<div class="c-add"><div class="c-add-f"><input data-bind="addQ" data-enter="addTyped" value="${K.esc(a.q || '')}" placeholder="Name or number" autocomplete="off"></div>` +
+      (typed.length === 10 && !on.has(typed) ? `<button class="c-add-r" data-act="addPick" data-n="${typed}" data-hint="Call">${K.avatar({ name: '', size: 30 })}<span>${K.esc(K.fmtNumber(typed))}</span></button>` : '') +
+      list.map((x) => `<button class="c-add-r" data-act="addPick" data-n="${K.esc(digits(x.number))}" data-hint="Call">${K.avatar({ name: x.name, size: 30, pic: x.picture, frame: x.pictureFrame })}<span>${K.esc(x.name)}</span></button>`).join('') +
+      `<button class="c-add-x" data-act="addCall" data-hint="Cancel">Cancel</button></div>`;
   }
   function capsule(app) {
     const c = app.state.call;
@@ -83,13 +80,16 @@
       : [...(c.state === 'active' ? [{ act: 'speaker', label: c.speaker ? 'Speaker off' : 'Speaker', tone: c.speaker ? 'on' : 'plain', icon: I.speaker }] : []),
         { act: 'hangup', label: 'End call', tone: 'reject', icon: GLYPH }];
     app.notify({
-      key: CALL_KEY, kind: 'call', persist: true, title: app.contacts.name(c.number), text: stateText(c), data: { callId: c.id },
+      key: CALL_KEY, kind: 'call', persist: true, title: callTitle(app, c), text: stateText(c), data: { callId: c.id },
       tap: { act: 'showCall', label: 'Show call' }, actions, ...picOf(app, c.number),
+      // the dynamic island's live activity (Nov 30): a call going on sits in the island, its time in green; one
+      // ringing in stays a capsule, for its Answer and Decline
+      island: ringing ? null : { icon: GLYPH, text: stateText(c), tone: c.state === 'active' ? 'green' : '' },
     });
   }
-  /** THE CALLER'S PICTURE: a saved contact's picture, framed as its owner framed it, shows in place of the call icon
-   *  (the capsule, a missed call, Recents); a contact without one, or a number not saved, keeps the icon.
-   *  { pic, frame } */
+  /** THE CALLER'S PICTURE (Josh, 25 Oct 2026): a saved contact's picture, framed as its owner framed it, shows in place
+   *  of the call icon (the capsule, a missed call, Recents); a contact without one, or a number not saved, keeps the
+   *  icon. { pic, frame } */
   const picOf = (app, number) => { const c = app.contacts.find(number) || {}; return { pic: c.picture || '', frame: c.pictureFrame || null }; };
   /** full screen for this call; a put-away phone comes up to show it (and drops again when the call is over) */
   function showFull(app) {
@@ -120,7 +120,7 @@
     loadRecents(app);
   }
   /**
-   * AN INVITE IS A YES / NO NOTIFICATION THAT STAYS UNTIL IT IS ANSWERED: whip_core's yes/no
+   * AN INVITE IS A YES / NO NOTIFICATION THAT STAYS UNTIL IT IS ANSWERED (Josh, 8-9 Oct 2026): whip_core's yes/no
    * questions sent to the phone (the Director's job invite, server/calls.lua's 'phone' ask channel) show as one
    * generic capsule — a '?' for its icon, a cross and a tick for its buttons (the question's own words as their
    * labels), shown through Do Not Disturb, since an unseen one would only run out — and nothing else: not a call's
@@ -186,11 +186,11 @@
     if (c.id == null && d.callId != null && c.state === 'dialing') c.id = d.callId;   // the push beat dial()'s answer
     if (d.callId != null && c.id != null && String(d.callId) !== String(c.id)) return;
     // 'ringing' is the caller's news (it rings at the other end). The one being called hears it too, and an incoming
-    // call turned into "Ringing…" could no longer be answered.
+    // call turned into "Ringing…" could no longer be answered (Josh, 12 Oct 2026).
     if (d.state === 'ringing') { if (c.state === 'dialing') c.state = 'ringing'; }
     // Timed from THIS PC's clock, from the moment the call is up here. The server's startedAt is its own clock: a PC a
-    // few seconds behind the server's showed 0:00 that long while the call talked, then counted from 0. Told twice
-    // (the push and the answer), the first one starts it.
+    // few seconds behind the server's showed 0:00 that long while the call talked, then counted from 0 (Josh, 7 Nov
+    // 2026). Told twice (the push and the answer), the first one starts it.
     else if (d.state === 'active') { if (c.state !== 'active') c.since = Date.now(); c.state = 'active'; startTick(app); }
     else if (ENDED[d.state] || d.state === 'ended') { finish(app, d.reason || ENDED[d.state]); return; }
     capsule(app);   // a hidden call's capsule follows it
@@ -250,12 +250,21 @@
   }
   function keypad(app) {
     const s = app.state;
-    return `<div class="keypad" data-scroll><input class="kp-num" data-bind="num" data-enter="dialPad" value="${K.esc(K.fmtNumber(s.num))}" placeholder=" " inputmode="tel" autocomplete="off" spellcheck="false">` +
+    return `<div class="keypad"><input class="kp-num" data-bind="num" data-enter="dialPad" value="${K.esc(K.fmtNumber(s.num))}" placeholder=" " inputmode="tel" autocomplete="off" spellcheck="false">` +
       (s.num && app.contacts.find(s.num) ? `<div class="kp-who">${K.esc(app.contacts.name(s.num))}</div>` : '<div class="kp-who">&#160;</div>') +
       `<div class="kp-grid">${KEYS.map(([k, l]) => `<button class="kp-key" data-act="key" data-key="${k}"><b>${k}</b><span>${l || '&#160;'}</span></button>`).join('')}</div>` +
       `<div class="kp-row"><span></span><button class="kp-call" data-act="dialPad" data-hint="Call">${GLYPH}</button><button class="kp-del" data-act="del" data-hint="Delete">${s.num ? I.del : ''}</button></div></div>`;
   }
-  function contactScreen(app, number) {
+  // AIRDROP (Dec 1, server/airdrop.lua): this contact to someone standing next to you
+  const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+  function dropSheet(app, c) {
+    const x = app.state.drop;
+    if (!x || !c) return '';
+    return K.sheet({ title: 'AirDrop', close: 'closeDrop', body: x.people === null ? '<p class="ct-p">Looking around…</p>'
+      : !x.people.length ? '<p class="ct-p">Nobody near you has a phone out.</p>'
+      : K.list(x.people.map((p) => K.row({ av: K.avatar({ name: p.name, size: 36 }), label: p.name, sub: `${p.dist} m away`, act: 'dropTo', d: { src: p.src, name: c.name, number: c.number }, chev: false, hint: 'Send' })), { inset: 14 }) });
+  }
+  function contactScreen(app, number, inSplit) {
     const c = app.contacts.find(number), name = c ? c.name : K.fmtNumber(number), hasMsg = app.modules().some((m) => m.id === 'messages');
     const blocked = app.blocks.has(number);
     const act = (icon, label, a, d = {}) => `<button class="ct-act" data-act="${a}" ${K.data(d)} data-hint="${K.esc(label)}"><i>${icon}</i>${K.esc(label)}</button>`;
@@ -266,15 +275,13 @@
       ...(c ? [K.row({ label: 'Delete contact', act: 'deleteContact', d: { id: c.id }, chev: false, tone: 'danger', hint: 'Delete' })] : []),
     ];
     const body = `<div class="ct-head">${K.avatar({ name: c ? c.name : '', size: 92, pic: c && c.picture, frame: c && c.pictureFrame })}<b>${K.esc(name)}</b>${c ? `<span>${K.esc(K.fmtNumber(c.number))}</span>` : ''}</div>` +
-      `<div class="ct-acts">${act(GLYPH, 'Call', 'dial', { number })}${hasMsg ? act(I.msg, 'Message', 'message', { number }) : ''}${act(c ? I.edit : I.plus, c ? 'Edit' : 'Add', c ? 'editContact' : 'newContact', { number })}</div>` +
+      `<div class="ct-acts">${act(GLYPH, 'Call', 'dial', { number })}${hasMsg ? act(I.msg, 'Message', 'message', { number }) : ''}${act(c ? I.edit : I.plus, c ? 'Edit' : 'Add', c ? 'editContact' : 'newContact', { number })}${c ? act(SHARE, 'AirDrop', 'drop', { number }) : ''}</div>` +
       K.list([K.row({ label: 'mobile', sub: K.fmtNumber(number), act: 'dial', d: { number }, chev: false, hint: 'Call' })], { inset: 14 }) +
       (blocked ? '<div class="list-f">You blocked this number: its texts and calls don\'t reach this SIM.</div>' : '') +
       (lower.length ? K.list(lower, { inset: 14 }) : '');
-    return K.nav({ back: app.state.tab === 'recents' ? 'Recents' : 'Contacts', act: 'closeContact' }) + K.scroll(body);
+    if (inSplit) return K.scroll(body) + dropSheet(app, c);
+    return K.screen('ct-' + number, K.nav({ back: app.state.tab === 'recents' ? 'Recents' : 'Contacts', act: 'closeContact' }) + K.scroll(body) + blockSheet(app) + dropSheet(app, c), { slide: true });
   }
-  /** FLUID (plan 015 phase 6): one layout for every box. The list pane and the detail pane are both drawn; the app's
-   *  own width (container query, see FL_CSS) shows them side by side, or one at a time with `detail` picking which. */
-  const fl = (side, main, key, detail) => `<div class="fl ${detail ? 'fl-d' : 'fl-l'}"><div class="fl-s">${side}</div><div class="fl-m" data-k="${K.esc(key)}">${main}</div></div>`;
   function editScreen(app) {
     const e = app.state.edit;
     const nav = K.nav({ back: 'Cancel', act: 'cancelEdit', title: e.id != null ? 'Edit contact' : 'New contact', right: `<button class="nb-t" data-act="saveContact" data-hint="Save">Save</button>` });
@@ -285,46 +292,45 @@
 
   WhipPhone.module({
     id: 'phone', name: 'Phone', version: '1.0.0', order: 10, dock: true, icon: GLYPH,
-    css: FL_CSS('phone') + `
-/* the segmented control is the wide layout's; the tab bar the narrow one's (and not over a number's page) */
-.ph-seg{display:none}
-.app.ph-ct>.tabbar{display:none}
-@container app (min-width:680px){
-.ph-seg{display:block;margin-top:4px}
-.app>.tabbar{display:none}
-.fl-m>.nav:has(>.back[data-act="closeContact"]){display:none}
-}
-/* ---------- phone: keypad: the keys (--k) size to the box's height, and it scrolls when even the smallest won't fit */
-.ph-main{flex:1;display:flex;flex-direction:column;min-height:0}
-.keypad{--k:clamp(44px,calc((100cqh - 250px) / 5.4),80px);display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;gap:8px;
-  padding:6px 0 calc(var(--bot) + 72px)}
-.keypad>:first-child{margin-top:auto}
-.keypad>:last-child{margin-bottom:auto}
-@container app (min-width:680px){.keypad{--k:clamp(44px,calc((100cqh - 190px) / 5.4),80px);padding-bottom:var(--safe-bottom)}}
-.kp-num{font-size:calc(var(--k) * .46);font-weight:500;height:calc(var(--k) * .62);letter-spacing:1px;font-variant-numeric:tabular-nums;text-align:center;width:100%;caret-color:var(--accent);flex:none}
-.kp-who{font-size:14px;color:var(--accent);height:18px;margin-top:-4px;flex:none}
-.kp-grid,.kp-row{display:grid;grid-template-columns:repeat(3,var(--k));gap:calc(var(--k) * .17) calc(var(--k) * .4);flex:none}
-.kp-key{width:var(--k);height:var(--k);border-radius:50%;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:background-color .15s}
-.kp-key b{font-size:calc(var(--k) * .42);font-weight:400;line-height:1}
-.kp-key span{font-size:9.5px;font-weight:700;letter-spacing:2px;color:var(--text2)}
-.kp-key:active{background:var(--fill2)}
-.kp-call{width:var(--k);height:var(--k);border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;margin-top:6px;transition:transform .12s var(--ease)}
-.kp-call:active{transform:scale(.94)}
-.kp-call svg{width:42%;height:42%}
-.kp-row{row-gap:0;align-items:center;justify-items:center}
-.kp-del{width:44px;height:44px;color:var(--text2);display:grid;place-items:center}
+    css: `
+/* ---------- phone: keypad ---------- */
+.keypad{display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;padding:0 0 calc(var(--bot,10px) + 14px)}
+/* (Nov 30: "could you make this nicer?") a proper dialer: the number centred in the space above, the keys and the call
+   button low in thumb reach; round keys with big upright digits and small spaced letters on a soft fill, no boxes */
+.kp-num{margin-top:auto;font-family:var(--font-ui);font-style:normal;font-weight:600;font-size:36px;height:48px;letter-spacing:.02em;text-align:center;width:100%;caret-color:var(--green)}
+.kp-num::placeholder{color:var(--text3)}
+.kp-who{font:600 15px/20px var(--font-ui);color:var(--text2);height:20px;margin:2px 0 0}
+.kp-grid{margin-top:auto;display:grid;grid-template-columns:repeat(3,78px);gap:16px 26px}
+.kp-key{width:78px;height:78px;border-radius:50%;background:rgba(255,255,255,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:background .12s}
+.kp-key b{font-family:var(--font-ui);font-style:normal;font-weight:500;font-size:34px;line-height:1}
+.kp-key span{font:700 9.5px/1 var(--font-ui);letter-spacing:.2em;color:var(--text2);height:10px}
+.kp-key:hover{background:rgba(255,255,255,.14)}
+.kp-key:active{background:rgba(255,255,255,.24)}
+.kp-row{display:grid;grid-template-columns:repeat(3,78px);gap:0 26px;align-items:center;justify-items:center;margin-top:18px}
+.kp-call{width:78px;height:78px;border-radius:50%;background:var(--green);box-shadow:0 10px 22px -10px rgba(47,174,85,.8);color:#fff;display:grid;place-items:center}
+.kp-call:active{filter:brightness(1.1)}
+.kp-call svg{width:32px;height:32px}
+.kp-del{width:52px;height:52px;color:var(--text2);display:grid;place-items:center;border-radius:50%}
+.kp-del:hover{color:var(--text)}
 .kp-del svg{width:28px;height:22px}
+.phone .kp-grid,.phone .kp-row{grid-template-columns:repeat(3,76px);gap:14px 24px}
+.phone .kp-row{margin-top:16px}
+.phone .kp-key,.phone .kp-call{width:76px;height:76px}
+.tablet .kp-grid,.tablet .kp-row{grid-template-columns:repeat(3,80px);gap:16px 34px}
+.tablet .kp-key,.tablet .kp-call{width:80px;height:80px}
+.tablet .kp-num{margin-top:0}
+.tablet .kp-grid{margin-top:22px}
+.tablet .keypad{justify-content:center}
 /* ---------- phone: contact ---------- */
 .ct-head{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 20px 18px;text-align:center}
-.ct-head b{font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:6px}
-.ct-head span{font-size:15px;color:var(--text2)}
-.ct-acts{display:flex;justify-content:center;gap:10px;padding:0 16px 22px}
-.ct-act{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;border-radius:18px;background:var(--bg2);font-size:12.5px;font-weight:600;color:var(--accent);
-  transition:transform .12s var(--ease),background-color .15s}
-.ct-act:active{transform:scale(.96);background:var(--bg3)}
+.ct-head b{font:italic 800 30px/1 var(--font-display);text-transform:uppercase;letter-spacing:.01em;margin-top:8px}
+.ct-head span{font:italic 800 15px/1 var(--font-display);letter-spacing:.07em;color:var(--text2)}
+.ct-acts{display:flex;justify-content:center;gap:6px;padding:0 14px 22px}
+.ct-act{flex:1;max-width:110px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:13px 6px 11px;border-radius:10px;background:var(--bg3,#1e1f22);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25);font:italic 800 13px/1 var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--text)}
+.ct-act:hover{background:var(--bg4,#26272b)}
 .ct-act i{width:24px;height:24px}
 .ct-act i svg{width:100%;height:100%}
-.nb-t{color:var(--accent);font-size:16px;font-weight:700;padding:6px 6px}
+.nb-t{height:34px;padding:0 14px;border-radius:8px;background:#f4f1ea;color:#111113;font:italic 800 15px/1 var(--font-display);letter-spacing:.05em;text-transform:uppercase}
 .ct-p{font-size:14.5px;color:var(--text2);line-height:1.4;margin:0 2px 16px}
 .ct-btns{display:flex;gap:10px}
 .ct-btns .btn{flex:1}
@@ -332,41 +338,53 @@
 .rc{display:flex;align-items:center;position:relative}
 .rc>.row{flex:1;min-width:0;padding-right:4px}
 .rc+.rc::before{content:'';position:absolute;top:0;left:var(--inset,56px);right:0;border-top:.5px solid var(--sep);z-index:1}
-.rc-i{width:42px;align-self:stretch;display:grid;place-items:center;color:var(--accent);flex:none}
+.rc-i{width:42px;align-self:stretch;display:grid;place-items:center;color:var(--text3);flex:none}
+.rc-i:hover{color:var(--text)}
 .rc-i svg{width:22px;height:22px}
-/* ---------- phone: call screen (drawn over the whole display by the OS, not in a window: it sizes by the display) */
-.call{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,#3a4a63 0%,#1a2130 55%,#0b0e15 100%);color:#fff;display:flex;flex-direction:column;align-items:center;
+.m-phone .side .seg{margin-top:4px}
+.ph-main{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+/* ---------- phone: call screen ---------- */
+.call{position:absolute;inset:0;background:linear-gradient(180deg,#2c3a4f,#121722);color:#fff;display:flex;flex-direction:column;align-items:center;
   padding-top:calc(var(--sb-h) + 30px);animation:fade .3s both}
-.call .av{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
-.call .c-name{font-family:var(--font-display);font-size:32px;font-weight:600;letter-spacing:-.02em;margin-top:14px;text-align:center;padding:0 20px}
-.call .c-num{font-size:15px;opacity:.6;margin-top:2px}
-.call .c-state{font-size:17px;opacity:.75;margin-top:4px;font-variant-numeric:tabular-nums}
-.call .c-dtmf{font-size:22px;letter-spacing:2px;min-height:28px;margin-top:10px;font-variant-numeric:tabular-nums}
+.call .av{box-shadow:0 0 0 2px rgba(10,10,12,.9),0 0 0 4px rgba(244,241,234,.5)}
+.call .c-name{font-size:46px;line-height:1;font-weight:800;margin-top:18px;text-align:center;padding:0 20px;overflow-wrap:anywhere}
+.call .c-num{font:italic 800 15px/1 var(--font-display);letter-spacing:.08em;opacity:.55;margin-top:6px}
+.call .c-state{font:italic 800 16px/1 var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--yellow);margin-top:10px}
+.call .c-dtmf{font:italic 800 26px/28px var(--font-display);letter-spacing:.08em;min-height:28px;margin-top:10px}
 .call .c-grid{display:grid;grid-template-columns:repeat(3,72px);gap:22px 30px;margin-top:auto}
-.call .c-btn{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:500}
-.call .c-btn i,.call .c-pad .kp-key,.call .c-hide{background-color:var(--g-bg);background-image:var(--g-spec);box-shadow:var(--g-sh);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
-.call .c-btn i{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;transition:background-color .2s,color .2s}
-.call .c-btn.on i{background:#fff;color:rgb(10,12,18)}
+.call .c-btn{display:flex;flex-direction:column;align-items:center;gap:8px;font:italic 800 12.5px/1 var(--font-display);letter-spacing:.07em;text-transform:uppercase}
+.call .c-btn i{width:72px;height:72px;border-radius:50%;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:grid;place-items:center}
+.call .c-btn.on i{background:#f4f1ea;color:#111113}
 .call .c-btn svg{width:28px;height:28px}
-.call .c-end{width:72px;height:72px;border-radius:50%;background:var(--red);display:grid;place-items:center;margin:26px 0 calc(var(--bot) + 30px);transition:transform .12s var(--ease)}
-.call .c-end:active,.call .c-inc i:active{transform:scale(.94)}
+.call .c-end{width:72px;height:72px;border-radius:50%;background:var(--red);box-shadow:0 8px 20px -8px rgba(211,58,48,.8);display:grid;place-items:center;margin:26px 0 calc(var(--bot) + 30px)}
 .call .c-end svg{width:32px;height:32px;transform:rotate(135deg)}
 .call .c-inc{display:flex;gap:90px;margin:auto 0 calc(var(--bot) + 40px)}
-.call .c-inc button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;font-weight:600}
-.call .c-inc i{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;transition:transform .12s var(--ease)}
+.call .c-inc button{display:flex;flex-direction:column;align-items:center;gap:10px;font:italic 800 14px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase}
+.call .c-inc i{width:72px;height:72px;border-radius:50%;display:grid;place-items:center}
 .call .c-inc i svg{width:32px;height:32px}
-.call .c-ans i{background:var(--green)}
-.call .c-dec i{background:var(--red)}
+.call .c-ans i{background:var(--green);box-shadow:0 8px 20px -8px rgba(47,174,85,.8)}
+.call .c-dec i{background:var(--red);box-shadow:0 8px 20px -8px rgba(211,58,48,.8)}
 .call .c-dec i svg{transform:rotate(135deg)}
-.call .c-pad{--k:64px;display:grid;grid-template-columns:repeat(3,64px);gap:10px 24px;margin-top:auto}
-.call .c-pad .kp-key{width:64px;height:64px}
-.call .c-hide{position:absolute;left:16px;top:calc(var(--sb-h) + 4px);width:44px;height:44px;border-radius:50%;
+.call .c-pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px 24px;margin-top:auto}
+.call .c-pad .kp-key{width:64px;height:64px;background:rgba(255,255,255,.1)}
+.call .c-hide{position:absolute;left:16px;top:calc(var(--sb-h) + 4px);width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.12);
   display:grid;place-items:center;color:#fff}
 .call .c-hide svg{width:18px;height:18px;transform:rotate(90deg)}
-.call.ended .c-state{color:#f87171;opacity:1}
+.call.ended .c-state{color:#ff6b61;opacity:1}
 .tablet .call .c-grid{grid-template-columns:repeat(3,80px)}
+.call .c-grid.c-grid4{grid-template-columns:repeat(2,72px);gap:18px 48px}
+.tablet .call .c-grid.c-grid4{grid-template-columns:repeat(4,80px);gap:22px 26px}
+.call .c-members{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:300px;margin-top:12px;padding:0 16px}
+.call .c-members span{font:600 13px/1 var(--font-ui);padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.1)}
+.call .c-members span.ring{opacity:.55}
+.call .c-add{width:min(300px,calc(100% - 40px));margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.call .c-add-f input{width:100%;height:42px;padding:0 14px;border-radius:12px;border:0;outline:0;background:rgba(255,255,255,.1);color:#fff;font:500 15px/1 var(--font-ui)}
+.call .c-add-f input::placeholder{color:rgba(255,255,255,.45)}
+.call .c-add-r{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06);text-align:left;font:600 14.5px/1.1 var(--font-ui);color:#fff}
+.call .c-add-r:hover{background:rgba(255,255,255,.12)}
+.call .c-add-x{align-self:center;margin-top:4px;padding:8px 14px;font:italic 800 13px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.6)}
 .phone .call{padding-top:calc(var(--sb-h) + 12px)}
-.phone .call .c-name{font-size:27px;margin-top:10px}
+.phone .call .c-name{font-size:42px;margin-top:16px}
 .phone .call .c-grid{gap:16px 30px}
 .phone .call .c-btn i{width:66px;height:66px}
 .phone .call .c-end{width:66px;height:66px;margin:16px 0 calc(var(--bot) + 12px)}
@@ -393,6 +411,7 @@
     back(app) {
       const s = app.state;
       if (s.call && s.call.full && s.call.state !== 'ended') { hideCall(app); return true; }   // the call goes on in the capsule
+      if (s.drop) { s.drop = null; return true; }
       if (s.sheet) { s.sheet = null; return true; }
       if (s.edit) { s.edit = null; return true; }
       if (s.contact) { s.contact = null; return true; }
@@ -418,19 +437,20 @@
     badge: (app) => missed(app.state),
     info(app) { const n = missed(app.state); return n ? `${n} missed call${n > 1 ? 's' : ''}` : app.state.call ? 'On a call' : 'No missed calls'; },
 
-    // Narrow box: the tab bar picks Recents, Contacts or the keypad (a number's page over them). Wide box: the list on
-    // the left (Recents / Contacts by the segmented control), the keypad or the number's page on the right.
-    render(app) {
+    render(app, v) {
       const s = app.state;
       if (s.edit) return editScreen(app);
-      const list = s.tab === 'contacts' ? 'contacts' : 'recents';
-      const side = K.nav({ right: K.navBtn(I.plus, 'newContact', {}, 'New contact') }) + K.title(list === 'contacts' ? 'Contacts' : 'Recents') +
-        `<div class="ph-seg">${K.seg([['recents', 'Recents'], ['contacts', 'Contacts']], list, 'tabSeg')}</div>` +
-        K.scroll(list === 'contacts' ? contactsList(app) : recentsList(app));
-      const main = s.contact ? contactScreen(app, s.contact) : `<div class="ph-main">${keypad(app)}</div>`;
-      const tabs = K.tabs(TABS.map(([v1, l, ic]) => [v1, l, ic, v1 === 'recents' ? missed(s) : 0]), s.tab, 'setTab');
-      return K.screen('ph', fl(side, main, s.contact ? 'c' + s.contact : 'pad', !!s.contact || s.tab === 'keypad') + tabs + blockSheet(app),
-        { cls: s.contact ? 'ph-ct' : '' });
+      if (v.size === 'tablet') {
+        const side = K.title('Phone') + K.seg([['recents', 'Recents'], ['contacts', 'Contacts']], s.tab === 'contacts' ? 'contacts' : 'recents', 'tabSeg') +
+          K.scroll(s.tab === 'contacts' ? contactsList(app) : recentsList(app));
+        const main = s.contact ? contactScreen(app, s.contact, true) : `<div class="ph-main">${keypad(app)}</div>`;
+        return K.screen('tab', `${K.nav({ right: K.navBtn(I.plus, 'newContact', {}, 'New contact') })}${K.split(side, main, s.contact ? 'c' + s.contact : 'pad')}${blockSheet(app)}`);
+      }
+      if (s.contact) return contactScreen(app, s.contact, false);
+      const title = { recents: 'Recents', contacts: 'Contacts', keypad: '' }[s.tab];
+      const body = s.tab === 'keypad' ? keypad(app) : K.scroll(s.tab === 'contacts' ? contactsList(app) : recentsList(app));
+      const nav = s.tab === 'contacts' ? K.nav({ right: K.navBtn(I.plus, 'newContact', {}, 'New contact') }) : '';
+      return K.screen('t-' + s.tab, `${nav}${title ? K.title(title) : ''}${body}${K.tabs(TABS.map(([v1, l, ic]) => [v1, l, ic, v1 === 'recents' ? missed(s) : 0]), s.tab, 'setTab')}`);
     },
 
     /** the phone was put away / taken out, or an app opened / closed: move a ringing call between capsule and full screen */
@@ -447,7 +467,8 @@
     overlay(app, v) {
       const c = app.state.call;
       if (!c || !c.full) return '';
-      const name = app.contacts.name(c.number), saved = app.contacts.find(c.number), known = !!saved;
+      const group = isGroup(c);
+      const name = group ? 'Group call' : app.contacts.name(c.number), saved = group ? null : app.contacts.find(c.number), known = !!saved;
       // Hide: the call screen steps aside and the call goes on in the capsule (B does the same)
       const hide = c.state === 'ended' ? '' : `<button class="c-hide" data-act="hide" data-hint="Hide call">${I.chev}</button>`;
       let controls;
@@ -458,14 +479,25 @@
       } else {
         const btn = (k, icon, label) => `<button class="c-btn${c[k] ? ' on' : ''}" data-act="${k}" data-hint="${label}"><i>${icon}</i>${label}</button>`;
         const pad = c.pad ? `<div class="c-pad">${KEYS.map(([k]) => `<button class="kp-key" data-act="dtmf" data-key="${k}"><b>${k}</b></button>`).join('')}</div>` : '';
-        controls = (pad || `<div class="c-grid">${btn('muted', I.mic, 'Mute')}${btn('pad', I.keypad, 'Keypad')}${btn('speaker', I.speaker, 'Speaker')}</div>`) +
+        const addBtn = c.state === 'active' ? `<button class="c-btn${c.adding ? ' on' : ''}" data-act="addCall" data-hint="Add someone"><i>${I.plus}</i>Add</button>` : '';
+        controls = (c.adding ? addPicker(app, c) : pad || `<div class="c-grid${addBtn ? ' c-grid4' : ''}">${btn('muted', I.mic, 'Mute')}${btn('pad', I.keypad, 'Keypad')}${btn('speaker', I.speaker, 'Speaker')}${addBtn}</div>`) +
           `<button class="c-end" data-act="hangup" data-hint="End call">${GLYPH}</button>`;
       }
       return `<div class="call${c.state === 'ended' ? ' ended' : ''}">${hide}${K.avatar({ name: known ? name : '', size: v.size === 'phone' ? 84 : 96, pic: saved && saved.picture, frame: saved && saved.pictureFrame })}<div class="c-name">${K.esc(name)}</div>` +
-        `${known ? `<div class="c-num">${K.esc(K.fmtNumber(c.number))}</div>` : ''}<div class="c-state">${K.esc(stateText(c))}</div>${c.pad ? `<div class="c-dtmf">${K.esc(c.dtmf)}</div>` : ''}${controls}</div>`;
+        `${group ? `<div class="c-members">${c.members.map((m) => `<span class="${m.state === 'active' ? '' : 'ring'}">${K.esc(app.contacts.name(m.number))}${m.state === 'active' ? '' : ' · ringing'}</span>`).join('')}</div>` : known ? `<div class="c-num">${K.esc(K.fmtNumber(c.number))}</div>` : ''}<div class="c-state">${K.esc(stateText(c))}</div>${c.pad ? `<div class="c-dtmf">${K.esc(c.dtmf)}</div>` : ''}${controls}</div>`;
     },
 
     actions: {
+      async drop(app) {
+        const s = app.state;
+        s.drop = { people: null };
+        try { const r = await app.request('airdropNearby'); if (s.drop) s.drop.people = r.people || []; } catch (e) { if (s.drop) s.drop.people = []; }
+      },
+      closeDrop(app) { app.state.drop = null; },
+      async dropTo(app, d) {
+        try { await app.request('airdrop', { src: +d.src, kind: 'contact', name: d.name, number: d.number }); app.state.drop = null; app.toast('Sent: waiting for them'); }
+        catch (e) { app.toast((e && e.reason) || 'Not sent'); }
+      },
       setTab(app, d) { app.state.tab = d.tab; app.state.contact = null; if (d.tab === 'recents') app.state.seen = Date.now(); },
       tabSeg(app, d) { app.state.tab = d.v; app.state.contact = null; if (d.v === 'recents') app.state.seen = Date.now(); },
       key(app, d) { const s = app.state; if (s.num.length < 15) s.num += d.key; },
@@ -503,8 +535,8 @@
       async answer(app, d, el) {
         const c = app.state.call;
         if (!c || c.state !== 'incoming') return;
-        // From the capsule it stays the capsule, now the call's; from the call screen, the screen; from the answer key
-        // (on.callKey, no button), wherever the call is now.
+        // From the capsule it stays the capsule, now the call's (Josh, 12 Oct 2026); from the call screen, the screen;
+        // from the answer key (on.callKey, no button), wherever the call is now.
         const inCapsule = el ? !!el.closest('.banner') : !c.full;
         c.state = 'connecting';
         if (inCapsule) capsule(app); else showFull(app);
@@ -524,12 +556,23 @@
         finish(app, 'Call ended');
       },
       muted(app) { toggle(app, 'muted', 'mute'); },
+      addCall(app) { const c = app.state.call; if (!c || c.state !== 'active') return; c.adding = c.adding ? null : { q: '' }; c.pad = false; if (c.adding) app.contacts.load(); },
+      addTyped(app) { const c = app.state.call; if (c && c.adding) return this.actions.addPick(app, { n: digits(c.adding.q) }); },
+      async addPick(app, d) {
+        const c = app.state.call, n = digits(d.n);
+        if (!c || c.state !== 'active') return;
+        if (n.length !== 10) { app.toast('A phone number is 10 digits'); return; }
+        c.adding = null;
+        try { await app.request('addToCall', { callId: c.id, number: n }); app.toast(`Calling ${app.contacts.name(n)}…`); }
+        catch (e) { app.toast((e && e.reason) || 'Could not add them'); }
+      },
       speaker(app) { toggle(app, 'speaker', 'speaker'); },
       pad(app) { const c = app.state.call; if (c) c.pad = !c.pad; },
       dtmf(app, d) { const c = app.state.call; if (!c) return; c.dtmf = (c.dtmf + d.key).slice(-16); app.request('dtmf', { callId: c.id, key: d.key }).catch(() => {}); },
     },
     bind: {
       num(app, v) { app.state.num = digits(v).slice(0, 15); },
+      addQ(app, v) { const c = app.state.call; if (c && c.adding) c.adding.q = String(v).slice(0, 40); },
       query(app, v) { app.state.query = v; },
       editName(app, v) { if (app.state.edit) { app.state.edit.name = v.slice(0, 40); app.state.edit.error = ''; } },
       editNumber(app, v) { if (app.state.edit) { app.state.edit.number = v.slice(0, 20); app.state.edit.error = ''; } },
@@ -541,13 +584,24 @@
         if (s.call && s.call.state !== 'ended') { app.notify({ title: 'Call waiting', text: app.contacts.name(d.number), kind: 'call' }); return; }
         clearTimeout(clearer);
         if (s.call) app.attention(false);                               // the last call's screen was still up: let it go
-        s.call = { id: d.callId, number: digits(d.number), state: 'incoming', since: 0, muted: false, speaker: false, pad: false, dtmf: '', full: homeInFront(app.presence) };
+        s.call = { id: d.callId, number: digits(d.number), state: 'incoming', group: !!d.group, members: [], since: 0, muted: false, speaker: false, pad: false, dtmf: '', full: homeInFront(app.presence) };
+        capsule(app);
+      },
+      /** { callId, members = [{ number, state }], other? } who else is on this call (group calls); `other`: back to two */
+      members(app, d = {}) {
+        const c = app.state.call;
+        if (!c || c.state === 'ended' || String(d.callId) !== String(c.id)) return;
+        const was = (c.members || []).filter((m) => m.state === 'active').map((m) => digits(m.number));
+        c.members = Array.isArray(d.members) ? d.members : [];
+        if (d.other) c.number = digits(d.other);
+        // someone answered: say so
+        for (const m of c.members) if (m.state === 'active' && !was.includes(digits(m.number)) && was.length) app.toast(`${app.contacts.name(m.number)} joined`);
         capsule(app);
       },
       /** { callId, state: ringing | active | ended | declined | busy | unavailable | missed, startedAt?, reason? } */
       state(app, d = {}) { applyState(app, d); },
       /** { key: 'answer' | 'decline' } the player's key for it (client/main.lua: "Phone: answer a call" / "Phone: decline
-       *  a call" in GTA's key bindings): what the buttons do, to a call ringing in only */
+       *  a call" in GTA's key bindings, Josh 7 Nov 2026): what the buttons do, to a call ringing in only */
       callKey(app, d = {}) {
         const c = app.state.call;
         if (!c || c.state !== 'incoming') return;

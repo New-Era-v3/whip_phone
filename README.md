@@ -4,11 +4,31 @@ The Duo phone for [WHIP](https://github.com/WHIPFX/txAdmin-recipe): a 3D phone t
 texts, banking and jobs are apps, and every app is a module: leave out the ones you don't want, or add your own from
 another resource.
 
+
+> **This server's build: the Royal Phone design.** This copy of whip_phone wears the design of
+> Royal Phone (GPL-3.0, credits in `NOTICE.md`) and carries Royal Phone's apps rebuilt on WHIP:
+> Calculator, Garage, Camera + Gallery, group chats with photos and locations in Messages, Documents and Lifeinvader.
+> The Duo is still here: add `?device=duo` to the page (`html/core/main.js`) to bring the 3D phone back.
+>
+> - **Device:** `html/core/frame.js` (RoyalFrame: a flat phone bottom-right that unfolds into a centred tablet).
+> - **Default look:** the `ls` theme (Los Santos: headline type, flat colour tiles, a sunset wallpaper `html/ls/wallpaper.svg`,
+>   a matte body), laid over Royal's: `html/core/themes.js`, made from `ls_theme.css` by `add_ls_theme.py` (with the build
+>   tools), fonts Barlow / Barlow Condensed in `html/ls/fonts` (OFL). Set `DEFAULT_THEME` to `'royal'` for Royal's plain look.
+> - **Royal look:** the `royal` theme in `html/core/themes.js` (made from `royal_theme.css` by `add_royal_theme.py`, kept with
+>   the build tools), Quantico (`html/royal/fonts`, OFL), Royal's icons and sounds (`html/royal/icons`, `html/royal/sounds`).
+> - **Apps:** `html/modules/{calculator,garage,camera,gallery,documents,lifeinvader}`, Messages' extras in
+>   `html/modules/messages`; servers in `server/{garage,photos,groups,documents,lifeinvader}.lua`, client parts in
+>   `client/{camera,messages}.lua`. Their tables are made on start (`PhoneTables.add`, `server/schema.lua`); an app
+>   whose table cannot be made is switched off and the rest work on.
+> - **Settings:** `Config.Photos`, `Config.Groups`, `Config.Documents`, `Config.Lifeinvader` in `config.lua`.
+> - **For other resources:** `exports.whip_phone:SendDocument(charId, { title, body, issuer, sign })` hands someone a
+>   document (a bill of sale to sign, say); `'whip_phone:document:signed'` (server event) says when it was signed.
+> - **A WHIP update of whip_phone replaces all of this.** Keep a copy before updating.
+
 ## Features
 
-- **A phone in your hand.** The Duo comes out of your pocket into your hand, its screen drawn on the phone itself, and
-  unfolds into a tablet that both hands hold. Others see you holding it. (`Config.PhoneMode = 'nui'` brings back the
-  old screen overlay, with the phone in the bottom-right corner.)
+- **A phone that folds.** The Duo sits in the bottom-right corner as a phone and unfolds into a tablet in the middle of
+  the screen.
 - **Calls.** Players call each other over [whip_voice](https://github.com/WHIPFX/whip_voice) and talk with their usual
   key. On speaker, the people around the phone join the call.
 - **SIM cards.** A phone number lives on its SIM card. Put a SIM in any phone and you call and text as that number,
@@ -86,10 +106,6 @@ or a Director reward, gets a number when it's first put in a phone.
 Players can rebind these in GTA's **Settings > Key Bindings > FiveM**. The phone is also on the F1 wheel and, on a
 controller, on D-pad up.
 
-With the phone in the hand, **click** it to use it (the camera moves in on the screen); **right-click**, or
-**Backspace** when no text box is open, lowers it again without putting it away. Driving, you can hold it but not
-unfold it.
-
 The phone works with the mouse, or with the arrow keys, **Enter**, and **Esc** or **Backspace** to go back. On a
 controller, **Y** folds and unfolds it; with the mouse, use the fold button in Control Centre (the status bar's
 icons). Players can keep walking while the phone is out.
@@ -110,7 +126,6 @@ icons). Players can keep walking while the phone is out.
 
 | Settings | What they control |
 | --- | --- |
-| `PhoneMode` | `'prop'` (the default): the phone in the player's hand. `'nui'`: the screen overlay |
 | `OpenKey`, `AnswerKey`, `DeclineKey` | The default keys |
 | `PhoneSize` | The folded phone's height, as a share of the screen |
 | `Modules`, `DeveloperApps` | Which apps load, for everyone and for developers |

@@ -1,5 +1,5 @@
 -- whip_phone's tables: made, and brought up to date, when it starts. whip_phone talks to the database
--- itself, the one satellite that does; everything else it needs from whip goes
+-- itself (Josh, 7 Oct 2026), the one satellite that does; everything else it needs from whip goes
 -- through whip_core's exports.
 --
 --   phone_numbers   every number: which character owns it, whether its owner locked it, and what else the
@@ -21,6 +21,19 @@
 -- whip_core's admin Phones panel (server/devtools.lua) reads and writes the same tables.
 
 PhoneDB = { ready = false }
+
+-- ROYAL PHONE'S APPS' TABLES (Camera, Documents, Lifeinvader, group chats): each app's file adds its CREATE statements
+-- here as it loads (PhoneTables.add); they are made after the phone's own, each in a try of its own, so an app whose
+-- table is refused is off (PhoneTables.ok[name] false) and the phone and every other app keep working.
+PhoneTables = { list = {}, ok = {} }
+function PhoneTables.add(name, sql) PhoneTables.list[#PhoneTables.list + 1] = { name = name, sql = sql } end
+local function migrateApps()
+    for _, t in ipairs(PhoneTables.list) do
+        local ok, err = pcall(MySQL.query.await, t.sql)
+        PhoneTables.ok[t.name] = ok
+        if not ok then print(('^3[whip_phone] the %s table could not be made, so that app is off: %s^0'):format(t.name, tostring(err))) end
+    end
+end
 
 local function count(sql, params)
     return tonumber(MySQL.scalar.await(sql, params or {})) or 0
@@ -205,6 +218,7 @@ MySQL.ready(function()
     local lok, lerr = pcall(migrateLore)
     PhoneDB.lore = lok
     if not lok then print('^3[whip_phone] lore characters get no phone numbers: ' .. tostring(lerr) .. '^0') end
+    migrateApps()
     if not Numbers.load() then return end   -- it printed why; the phone stays off, as when this threw
     -- The block lists after the numbers (a list on a retired number follows it). Off rather than without them: a
     -- phone that let blocked numbers through would ring a pest back in.

@@ -1,10 +1,10 @@
--- The Bank app's server side (whip_core's old Banking app, rebuilt as a phone module). Requests
+-- The Bank app's server side (Josh, 8 Oct 2026: whip_core's old Banking app, rebuilt as a phone module). Requests
 -- `whip_phone:bank:*`, answered from whip_core's bank exports, called AS THE PLAYER (`source`): every rule is the
 -- bank's own, so what it allows here it allows anywhere (transfers need withdraw, sharing checks the sharer, closing
 -- checks the owner, the account limit is its setting).
 --
--- WHOSE BANK: the character holding the phone, whatever SIM is in it. With someone else's SIM in, the Bank app still
--- opens your own bank.
+-- WHOSE BANK: the character holding the phone, whatever SIM is in it (Josh, 7 Oct 2026: "if I have someone else's
+-- sim, but open the bank app, it's my bank").
 --
 -- LIVE: a player who asked for their accounts is watching them, while the Bank app is in front of them. A deposit,
 -- withdrawal or transfer on one of those accounts tells their phone to read them again. Leaving the app or putting the
@@ -101,7 +101,7 @@ local function closable(r)
 end
 
 -- ---------------------------------------------------------------- invites
---- ADDING SOMEONE TO AN ACCOUNT IS AN INVITE THEY ACCEPT (audit 9, NEW-2). A typed character ID
+--- ADDING SOMEONE TO AN ACCOUNT IS AN INVITE THEY ACCEPT (Josh, 8 Oct 2026; audit 9, NEW-2). A typed character ID
 --- used to go straight onto the account, and the access list then named whoever it was: a way round the name rule
 --- (any ID to a full name, then unshare). Now nobody is on an account until they say yes on their own phone. Their
 --- phone shows the invite (who from, which account, what they may do); declined, the sender's phone says "Invite
@@ -113,10 +113,10 @@ local INVITES_PER_ACCOUNT = 10
 --- [id] = { id, accountId, label, role, fromCharId, fromName, toCharId, toName (nil: the sender may not see it), at }
 local invites, inviteSeq = {}, 0
 
---- AFTER A TAKE-BACK OR A DECLINE, THE SAME SENDER WAITS BEFORE INVITING THE SAME PERSON AGAIN (audit 10, SEC-2).
---- The rate limit slows a sender down but did not stop invite, take back, invite again: a capsule on the other
---- player's phone twice a second for as long as anyone liked. Any account: cycling five is the same person asked.
---- [fromCharId .. ':' .. toCharId] = when the last invite between them was taken back or declined.
+--- AFTER A TAKE-BACK OR A DECLINE, THE SAME SENDER WAITS BEFORE INVITING THE SAME PERSON AGAIN (Josh, 8 Oct 2026; audit
+--- 10, SEC-2). The rate limit slows a sender down but did not stop invite, take back, invite again: a capsule on the
+--- other player's phone twice a second for as long as anyone liked. Any account: cycling five is the same person
+--- asked. [fromCharId .. ':' .. toCharId] = when the last invite between them was taken back or declined.
 local AGAIN_S = 10
 local endedAt = {}
 
@@ -411,6 +411,119 @@ Whip.register(function()
     end)
 end)
 
+-- ---------------------------------------------------------------- pay and request by phone number (Dec 1)
+-- PAY: money to a phone number goes to the default account of the character who OWNS that number (not whoever holds
+-- the SIM now: a stolen SIM does not catch payments). The payer never learns the account or the name.
+-- REQUEST: asks the phone that holds a number now for money: a capsule there with Pay / Decline. Paid, it goes from
+-- the payer's pick (their default account if none) to the requester's default account. Kept in memory, REQ_TTL_S.
+local REQ_TTL_S = 15 * 60
+local REQ_PER_SENDER = 5
+local requests, reqSeq = {}, 0   -- [id] = { id, fromCharId, fromNumber, toCharId, toNumber, amount, message, at }
+
+local function pruneRequests()
+    local now = os.time()
+    for id, r in pairs(requests) do if now - r.at > REQ_TTL_S then requests[id] = nil end end
+end
+local function requestView(r)
+    return { id = r.id, from = r.fromNumber, amount = r.amount, message = r.message, time = r.at }
+end
+local function notifyChar(charId, n)
+    local src = People.sourceOf(charId)
+    if src and Sim.phoneOf(src) then TriggerClientEvent('whip_phone:client:notify', src, n) end
+end
+
+Whip.register(function()
+    -- args = { from, number, amount, message } -> true
+    cb('pay', WRITE, function(source, player, args)
+        local from, amount = whole(args.from), whole(args.amount)
+        if not from then return false, 'Pick the account to pay from' end
+        if not amount then return false, 'Enter a whole number of dollars' end
+        local to
+        if args.account ~= nil then
+            -- STRAIGHT TO AN ACCOUNT (Dec 3, a tester: "send money to people's bank account, not only to contacts and
+            -- numbers": an Underground deal pays an account number and nobody's name). 'WB-104233', 'wb104233' or
+            -- '104233' are all the one card number.
+            local digits = tostring(args.account):upper():gsub('^%s*WB', ''):gsub('%D', '')
+            if #digits ~= 6 then return false, 'An account number is WB- and 6 digits' end
+            to = exports.whip_core:GetBankAccount({ number = 'WB-' .. digits })
+            if not to or not to.accountId then return false, 'No open account has that number' end
+        else
+            local n = Numbers.clean(args.number)
+            if not n then return false, 'A phone number is 10 digits' end
+            local row = Numbers.get(n)
+            if not row or not row.charId then return false, 'That number cannot take payments' end
+            to = exports.whip_core:GetDefaultBankAccount({ charId = row.charId })
+            if not to or not to.accountId then return false, 'That number has no bank account' end
+        end
+        if to.accountId == from then return false, 'That is the same account' end
+        local message = text(args.message, 100)
+        if message == '' then message = 'Phone payment' end
+        local ok, why = exports.whip_core:BankTransfer(from, to.accountId, amount, source, { reason = message })
+        if not ok then return false, why or 'The payment did not go through' end
+        return true
+    end)
+
+    -- args = { number, amount, message } -> true
+    cb('request', WRITE, function(source, player, args)
+        local amount = whole(args.amount)
+        if not amount then return false, 'Enter a whole number of dollars' end
+        local mine, why = Sim.numberOf(source, player)
+        if not mine then return false, why end
+        local n = Numbers.clean(args.number)
+        if not n then return false, 'A phone number is 10 digits' end
+        if n == mine then return false, 'That is your own number' end
+        pruneRequests()
+        local open = 0
+        for _, r in pairs(requests) do if r.fromCharId == player.charId then open = open + 1 end end
+        if open >= REQ_PER_SENDER then return false, 'You have too many requests waiting' end
+        local to = Sim.holderOf(n)
+        local p = to and exports.whip_core:GetPlayer(to)
+        if not p or not p.charId then return false, 'Nobody answers on that number' end
+        if p.charId == player.charId then return false, 'That is you' end
+        reqSeq = reqSeq + 1
+        local r = { id = reqSeq, fromCharId = player.charId, fromNumber = mine, toCharId = p.charId, toNumber = n,
+                    amount = amount, message = text(args.message, 100), at = os.time() }
+        requests[r.id] = r
+        TriggerClientEvent('whip_phone:client:push', to, 'bank', 'request', requestView(r))
+        return true
+    end)
+
+    -- -> { { id, from, amount, message, time }, ... }: requests waiting for this character's answer
+    cb('requests', LIGHT, function(_, player)
+        pruneRequests()
+        local out = {}
+        for _, r in pairs(requests) do if r.toCharId == player.charId then out[#out + 1] = requestView(r) end end
+        table.sort(out, function(a, b) return a.id < b.id end)
+        return out
+    end)
+
+    -- args = { id, pay = true|false, from? } -> true
+    cb('answerRequest', WRITE, function(source, player, args)
+        pruneRequests()
+        local r = requests[whole(args.id)]
+        if not r or r.toCharId ~= player.charId then return false, 'That request is gone' end
+        if args.pay ~= true then
+            requests[r.id] = nil
+            notifyChar(r.fromCharId, { app = 'bank', title = 'Request declined', kind = 'warning',
+                text = ('%s declined %s'):format(r.toNumber, money(r.amount)) })
+            return true
+        end
+        local from = whole(args.from)
+        if not from then
+            local def = exports.whip_core:GetDefaultBankAccount(source)
+            from = def and def.accountId
+        end
+        if not from then return false, 'You have no account to pay from' end
+        local to = exports.whip_core:GetDefaultBankAccount({ charId = r.fromCharId })
+        if not to or not to.accountId then requests[r.id] = nil return false, 'They have no bank account' end
+        local ok, why = exports.whip_core:BankTransfer(from, to.accountId, r.amount, source,
+            { reason = r.message ~= '' and r.message or 'Payment request' })
+        if not ok then return false, why or 'The payment did not go through' end
+        requests[r.id] = nil
+        return true
+    end)
+end)
+
 -- ---------------------------------------------------------------- live
 --- Money arrived in an account: its owner's phone says so, unless they moved it themselves or it is a business's
 --- (a shop's every sale would buzz the owner). The account's owner, type and label ride the event (whip_core read the
@@ -421,10 +534,23 @@ local function arrived(accountId, e, acc)
     CreateThread(function()
         if not acc or acc.ownerCharId == nil then acc = exports.whip_core:GetBankAccount(accountId) end
         if not acc or acc.type == 'business' or not acc.ownerCharId then return end
-        if e.actorCharId and e.actorCharId == acc.ownerCharId then return end
+        local msg = type(e.message) == 'string' and e.message or ''
+        -- WAGES REACH THE PHONE TOO (Nov 30: "when u get paid ... in the phone itself, it adds to the immersion"):
+        -- PayPlayer pays in with the player as its actor (whip_core Bank.SystemDeposit), so "they moved it themselves"
+        -- hid every wage. A deposit of their own says so ("ATM deposit"); any other deposit to them is a payment.
+        local own = e.actorCharId and e.actorCharId == acc.ownerCharId
+        local wage = own and e.type == 'deposit' and msg ~= '' and not msg:lower():find('deposit', 1, true)
+        if own and not wage then return end
         local src = People.sourceOf(acc.ownerCharId)
         if not src or not Sim.phoneOf(src) then return end
-        local note = type(e.message) == 'string' and e.message ~= '' and e.message ~= 'Phone transfer' and (' · ' .. e.message) or ''
+        if wage then
+            TriggerClientEvent('whip_phone:client:notify', src, {
+                app = 'bank', title = msg, kind = 'success', args = { id = accountId },
+                text = ('Paid %s · %s'):format(money(e.amount), acc.label or 'your account'),
+            })
+            return
+        end
+        local note = msg ~= '' and msg ~= 'Phone transfer' and (' · ' .. msg) or ''
         TriggerClientEvent('whip_phone:client:notify', src, {
             app = 'bank', title = acc.label, kind = 'success', args = { id = accountId },
             text = ('Received %s%s'):format(money(e.amount), note),

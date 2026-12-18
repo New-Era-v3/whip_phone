@@ -1,4 +1,4 @@
--- A player's own CONTACT CARD (Settings > My card): the name their phone shows as theirs, and a
+-- A player's own CONTACT CARD (Settings > My card; Josh, 25 Oct 2026): the name their phone shows as theirs, and a
 -- profile picture the people who have their number saved see, in Contacts, Messages, Recents and on calls.
 --
 --   * The picture is a link on whip's accepted picture sites (whip_core Config.LorePictureLinks: Fivemanage by

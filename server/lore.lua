@@ -241,7 +241,7 @@ Whip.card('phone.call', {
     },
     -- The ring (Config.RingSeconds), the recording (the voice bot's maxSeconds at most) and room to spare.
     timeout = 300,
-    -- RUNS IN A BUILDER'S TEST TOO (testing a scenario should ring), sandboxed: only the one
+    -- RUNS IN A BUILDER'S TEST TOO (Josh, 25 Oct 2026: testing a scenario should ring), sandboxed: only the one
     -- testing is rung. A call changes nothing kept but its Recents row.
     test = 'run',
     testSays = 'Would phone {who} as {lore}, playing {recording}',
@@ -333,4 +333,55 @@ Whip.command('lorecall', { dev = true, console = false }, function(src, args)
         elseif res == 'nophone' then tell('You need a phone with a SIM on you.', true)
         elseif res == nil then tell('It could not call: ' .. tostring(idOrWhy), true) end
     end
+end)
+
+-- ============================================
+-- For other resources (Dec 2, boosting's Fixer): a lore character's call, text and contact from a script
+-- ============================================
+
+local function loreName(key)
+    local c = Whip.core:GetLoreCharacter(key)
+    if type(c) ~= 'table' or c.retired then return nil end
+    return c.name or key
+end
+
+--- LoreCall(key, source, audio) -> 'ringing', callId | 'busy' | 'nophone' | false, why. audio: a recording as the
+--- voice bot takes it ('@resource/audio/x.mp3' or an accepted link). Call from a thread (it waits).
+exports('LoreCall', function(key, src, audio)
+    local name = loreName(key)
+    if not name then return false, ('no lore character called %s'):format(tostring(key)) end
+    if type(audio) ~= 'string' or audio == '' then return false, 'a call needs a recording' end
+    local status, why = LorePhones.call(key, name, src, audio, nil)
+    if status == nil then return false, why end
+    return status, why
+end)
+
+--- LoreText(key, source, text) -> 'sent' | 'nophone' | false, why
+exports('LoreText', function(key, src, text)
+    if not loreName(key) then return false, ('no lore character called %s'):format(tostring(key)) end
+    local status, why = LorePhones.sendText(key, src, text)
+    if status == nil then return false, why end
+    return status
+end)
+
+--- LoreContact(key, source) -> 'given' | 'had' | 'nophone' | false, why
+exports('LoreContact', function(key, src)
+    local name = loreName(key)
+    if not name then return false, ('no lore character called %s'):format(tostring(key)) end
+    local status, why = LorePhones.giveContact(key, name, src)
+    if status == nil then return false, why end
+    return status
+end)
+
+-- LOCAL MOD (Dec 12, police prison phone): a text to any phone number from a fixed 10-digit number (the prison
+-- payphone). SendText(fromNumber, toNumber, text) -> true | false, why
+exports('SendText', function(from, to, text)
+    from, to = Numbers.clean(from), Numbers.clean(to)
+    if not from or not to then return false, 'That is not a phone number' end
+    text = tostring(text or ''):sub(1, 500)
+    if text == '' then return false, 'Nothing to send' end
+    local ok, id = PhoneDB.call('insert', 'INSERT INTO phone_messages (senderNumber, receiverNumber, content) VALUES (?, ?, ?)', { from, to, text })
+    if not ok or not id then return false, PhoneDB.NET_DOWN end
+    PhoneDB.deliver(to, { id = id, number = from, text = text, time = os.time() })
+    return true
 end)

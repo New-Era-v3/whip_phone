@@ -1,21 +1,59 @@
 // whip_phone page entry. Creates the OS, the 3D Duo and the NUI bridge, exposes window.WhipPhone for module scripts,
 // loads the modules Lua lists (init), and maps Lua messages and keyboard input onto the phone.
 // index.html boots it for the game; preview.html boots it with a mock framework and a dev panel.
-import { PhoneOS } from './os.js';
+import { PhoneOS, SIZE } from './os.js';
 import { DuoViewer } from './duo.js';
+import { RoyalFrame } from './frame.js';
+import { PropFrame } from './propframe.js';
 import { GLB } from './duo_glb.js';
 import { createBridge } from './bridge.js';
 import { setAssetLoader } from './snapshot.js';
 import { kit } from './kit.js';
 import { I } from './icons.js';
-import { KEYMAP, ALL_KEYS, moduleLoader, handleMessage } from './page_common.js';
+import { SideHints } from './sidehints.js';
 
 export const VERSION = '1.0.0';
-// the preview adds Q / E / X / C as LB / RB / X / menu (the keys shared with screen.html: page_common.js)
+// keyboard: in game the keys also reach GTA while the phone is open (SetNuiFocusKeepInput), so only keys the game
+// doesn't act on drive the phone there; the preview adds Q / E / X / C as LB / RB / X / menu
+const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b', Backspace: 'b', Home: 'home' };
 const DEV_KEYS = { q: 'lb', Q: 'lb', e: 'rb', E: 'rb', x: 'x', X: 'x', c: 'menu', C: 'menu' };
+// an app that takes every key (def.keys 'all': a skill check game) also gets these, by where they sit on the keyboard;
+// Lua holds walking and jumping off while one is open, so they do nothing in the world meanwhile
+const ALL_KEYS = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'a', KeyQ: 'lb', KeyE: 'rb' };
+
+// the DUI on the prop (client/prop.lua): ?dui=1&res=whip_phone. No keyboard reaches a DUI page: the game's NUI page
+// catches the keys and Lua passes them on as { type: 'key' } messages, typed here into whatever has the focus.
+const DUI = new URLSearchParams(location.search).get('dui') === '1';
+function typeKey(m) {
+  const el = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+  const init = { key: m.key, code: m.code, shiftKey: !!m.shift, ctrlKey: !!m.ctrl, altKey: !!m.alt, repeat: !!m.rep, bubbles: true, cancelable: true };
+  if (!m.down) { el.dispatchEvent(new KeyboardEvent('keyup', init)); return; }
+  if (!el.dispatchEvent(new KeyboardEvent('keydown', init))) return;   // an app took it
+  const field = el.matches && el.matches('input, textarea') ? el : null;
+  if (!field || m.ctrl || m.alt) return;
+  let a = field.selectionStart ?? field.value.length, b = field.selectionEnd ?? a;
+  if (m.key.length === 1) field.setRangeText(m.key, a, b, 'end');
+  else if (m.key === 'Backspace') { if (a === b && a > 0) a -= 1; field.setRangeText('', a, b, 'end'); }
+  else if (m.key === 'Delete') { if (a === b) b += 1; field.setRangeText('', a, b, 'end'); }
+  else if (m.key === 'ArrowLeft') { const c = a === b ? Math.max(0, a - 1) : Math.min(a, b); field.setSelectionRange(c, c); return; }
+  else if (m.key === 'ArrowRight') { const c = a === b ? a + 1 : Math.max(a, b); field.setSelectionRange(c, c); return; }
+  else return;
+  field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: m.key.length === 1 ? 'insertText' : 'deleteContentBackward', data: m.key.length === 1 ? m.key : null }));
+}
+
+const loadScript = (src) => new Promise((resolve) => {
+  const s = document.createElement('script');
+  s.src = src; s.async = false;
+  s.onload = () => resolve(true); s.onerror = () => resolve(false);
+  document.head.appendChild(s);
+});
 
 /** dev (preview only): { topBar, theme, onChange, onModules, onTheme, onLayout } */
 export function boot({ mock = null, dev = null } = {}) {
+  // Royal's flat phone by default; the 3D Duo with ?device=duo (both answer the same calls). Royal's phone is slimmer:
+  // the same 390 px wide screen, taller (Royal's 0.482 width / height), so the apps lay out as before with more room.
+  const royal = new URLSearchParams(location.search).get('device') !== 'duo';
+  if (royal) SIZE.phone[1] = 809;
   const bridge = createBridge({ mock });
   // fold snapshots inline images and fonts; another resource's files may not be fetchable from here, so Lua reads them
   if (bridge.inGame) setAssetLoader(async (url) => { const r = await bridge.post('asset', { url }); return r && typeof r.data === 'string' ? r.data : null; });
@@ -26,6 +64,7 @@ export function boot({ mock = null, dev = null } = {}) {
   const os = new PhoneOS(document.getElementById('os-layer'), {
     bridge, theme: dev && dev.theme,
     onFold: () => { if (duo && !duo.hidden) duo.toggle(); },
+    onUnfold: () => { if (duo && !duo.hidden && duo.o < 0.5) duo.goTo(1); },
     onClose: () => close(true),
     onWallpaper: (wp) => duo && duo.setWallpaper(wp),
     onStack: (n) => duo && duo.setPeek(n),
@@ -46,11 +85,16 @@ export function boot({ mock = null, dev = null } = {}) {
     /** a module's script calls this once: WhipPhone.module({ id, name, icon, render, ... }) (see docs/MODULES.md) */
     module: (def) => os.register(def, expected.get(def && def.id) || {}),
     kit, icons: I,
+    /** an app's button prompts beside the phone (the camera's keys): set([{ key, label, lit, c? }]) takes the column
+     *  while it is set, clear() gives it back to the phone's own (sidehints.js) */
+    sideHints: Object.freeze({
+      set: (rows) => os.side.setOver(SideHints.rows(Array.isArray(rows) ? rows : [])),
+      clear: () => os.side.setOver(null),
+    }),
   });
 
-  const glb = Uint8Array.from(atob(GLB), (c) => c.charCodeAt(0)).buffer;
-  duo = new DuoViewer({
-    canvas: document.getElementById('gl'), os, glb, topBar: (dev && dev.topBar) || null, hidden: !dev, phoneScale: dev ? 0.56 : 0.5,
+  const device = {
+    os, topBar: (dev && dev.topBar) || null, hidden: !dev, phoneScale: royal ? 0.68 : dev ? 0.56 : 0.5,
     onChange: (o, state) => { report(state); if (dev && dev.onChange) dev.onChange(o, state); },
     // where the phone will sit, for whip's HUD to make room (client/main.lua 'area'); sent only when it changes
     onArea: (area) => {
@@ -59,7 +103,16 @@ export function boot({ mock = null, dev = null } = {}) {
       st.area = key;
       bridge.post('area', { area });
     },
-  });
+  };
+  if (!royal) {
+    const glb = Uint8Array.from(atob(GLB), (c) => c.charCodeAt(0)).buffer;
+    duo = new DuoViewer({ ...device, canvas: document.getElementById('gl'), glb });
+  } else if (DUI) {
+    // the page is the DUI on the tri-fold prop (client/prop.lua): the prop folds and moves, in Lua
+    duo = new PropFrame({ ...device, onFold: (to, ms) => bridge.post('fold', { to, ms }), onPose: (pose) => bridge.post('pose', { pose }) });
+  } else {
+    duo = new RoyalFrame({ ...device, layer: document.getElementById('os-layer') });
+  }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { duo.wobble = 0.25; duo.tiltAmount = 0.4; }
   addEventListener('pointermove', (e) => {
     duo.pointer(e.clientX, e.clientY, e.pointerType);
@@ -97,16 +150,45 @@ export function boot({ mock = null, dev = null } = {}) {
     if (canInput()) os.command(cmd, down, info);
   }
 
-  const loadModules = moduleLoader(os, expected);
+  async function loadModules(list = []) {
+    for (const m of list) {
+      if (!m || typeof m.id !== 'string' || typeof m.script !== 'string') continue;
+      expected.set(m.id, { ns: m.ns || `whip_phone:${m.id}`, external: !!m.external, script: m.script });
+      const ok = await loadScript(m.script + (m.external ? (m.script.includes('?') ? '&' : '?') + 't=' + Date.now() : ''));
+      if (!ok) console.warn(`[whip_phone] module ${m.id}: could not load ${m.script}`);
+      else if (!os.mods.has(m.id)) console.warn(`[whip_phone] module ${m.id}: the script loaded but never called WhipPhone.module({ id: '${m.id}', ... })`);
+    }
+  }
   function applyConfig(cfg = {}) {
     if (typeof cfg.phoneScale === 'number') { duo.phoneScale = cfg.phoneScale; duo.relayout(); }
     if (cfg.defaults) os.applySettings(cfg.defaults);
     if (cfg.clock === 'real') os.setClock(null);
   }
 
-  // Lua's messages: the switch is shared with screen.html (page_common.js), so the two pages cannot drift apart
-  const hooks = { applyConfig, loadModules, open, close, command, focus: (on) => { st.focused = on; } };
-  bridge.on((msg) => handleMessage(os, msg, hooks));
+  bridge.on((msg) => {
+    switch (msg.type) {
+      case 'init': applyConfig(msg.config || {}); loadModules(msg.modules || []); break;
+      case 'session': os.setSession(msg.session || {}); break;
+      // pad: opened with a controller (D-pad up), so it starts in the pad's layout with no mouse cursor
+      case 'open': if (msg.pad) os.setInput('pad'); open(msg.mode, msg.focus !== false); break;
+      case 'close': close(false); break;
+      case 'focus': st.focused = !!msg.on; break;
+      case 'push': os.push(msg.module, msg.event, msg.data); break;
+      case 'notify': os.notify(msg.notification || {}); break;
+      case 'dismiss': os.dismiss(msg.app, msg.key); break;   // a capsule taken back (an AirDrop that ran out)
+      // rep: the D-pad held down, stepping again (whip's padScreen)
+      case 'cmd': os.setInput('pad'); command(msg.cmd, msg.down !== false, { repeat: (msg.rep || 0) > 0, from: 'pad' }); break;
+      // held to one app (client/main.lua RunApp): it opens, the phone unfolds to a tablet; unforce lets go
+      case 'force': if (msg.pad) os.setInput('pad'); os.force(msg.app, msg.args || {}); open('tablet', true); break;
+      case 'unforce': os.unforce(); break;
+      case 'time': os.setClock(msg.h, msg.m); break;
+      case 'status': os.setStatus(msg); break;
+      case 'module': loadModules([msg.module]); break;
+      case 'unmodule': os.unregister(msg.id); break;
+      case 'key': if (DUI) typeKey(msg); break;
+      default: break;
+    }
+  });
 
   const keyCmd = (e) => KEYMAP[e.key] || (os.wantsAllKeys() ? ALL_KEYS[e.code] : null) || (dev ? DEV_KEYS[e.key] : null);
   addEventListener('keydown', (e) => {

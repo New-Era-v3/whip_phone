@@ -124,7 +124,7 @@ Whip.register(function()
         -- A number in service only: one typed at random could be minted for somebody later, who would start out blocked.
         local row = Numbers.get(number)
         if not row then return false, 'Number not in service' end
-        if Numbers.loreOf(number) then return false, 'This number cannot be blocked' end
+        if row.loreKey then return false, 'This number cannot be blocked' end
         local mine = lists[me] or {}
         if mine[number] then return true end
         local n = 0

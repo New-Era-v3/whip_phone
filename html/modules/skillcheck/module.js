@@ -1,9 +1,9 @@
 // The phone's skill check games: a hidden app whip_core's skill check plays on the phone (client/main.lua RunApp,
 // shared/skillgames.lua). The phone opens to a tablet, held to this app, plays one game and answers app.done().
 //
-// Seven games, every input a single press, so a controller and a keyboard play the same game at the same difficulty.
-// A mouse only clicks (A) and scrolls (one step a notch), never points.
-// The look is the phone's own (no hacker styling): night glass, the white pill for what is done,
+// Seven games, every input a single press, so a controller and a keyboard play the same game at the same
+// difficulty (Josh, 30 Oct 2026). A mouse only clicks (A) and scrolls (one step a notch), never points.
+// The look is the phone's own (Josh, 31 Oct 2026: no hacker styling): night glass, the white pill for what is done,
 // Signal Blue for what you are acting on.
 //
 // args (from Lua): { game, level, cfg, label, goal }: cfg is that level's settings from Config.SkillGames.

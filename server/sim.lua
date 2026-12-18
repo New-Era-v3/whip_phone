@@ -1,14 +1,16 @@
 -- Which phone a player is using, and which SIM is in it — worked out by the server on EVERY request
 -- from the items they carry, never taken from the page. Swap the SIM and the next request is the new
--- number; take someone else's SIM and you are them on the phone.
+-- number; take someone else's SIM and you are them on the phone (Josh, 7 Oct 2026).
 --
 -- THE PHONE: the one opened from its own menu (Use on that phone) while it is still carried; else the one in the
--- Phone accessory slot; else the first phone in the pockets, the lowest slot. The hotkey, the F1 wheel and the Open
--- export forget the choice, so they open the first.
+-- Phone accessory slot; else the first phone in the pockets, the lowest slot (Josh, 10 Oct 2026: "the first slot in
+-- the list gets the phone if opening via hotkey, but they can always open context if they wanna open the other
+-- phone"). The hotkey, the F1 wheel and the Open export forget the choice, so they open the first.
 -- THE SIM: the card in that phone's SIM tray (its panel, server/items.lua: metadata.sim[1]).
 --   { state = 'ok', number, owner }   the number works
 --   { state = 'nosim' }               no card in the tray
 --   { state = 'locked', number, owner } its owner locked it: no service
+--   { state = 'pin', number, owner }    a PIN on it, and this player is not its owner and has not typed it (pin.lua)
 --   { state = 'blank' }               a card that could not be given a number (none left to mint), or whose
 --                                     number an admin deleted ('SIM not working')
 -- A card that has a number not yet written (minted for its buyer, server/numbers.lua) is written now, for
@@ -119,6 +121,10 @@ end
 ---@return table|nil sim
 ---@return string|nil why
 function Sim.resolve(src, player)
+    -- WHO IS ASKING matters for the PIN (Dec 3): a PIN-locked number is 'pin' for anyone but its owner, so a caller
+    -- that passed no player (Calls' stillTheirs at every answer) made the OWNER look like a stranger: no number, and
+    -- every call to a phone with a PIN hung up on answer ("Nobody answered"). Read here when not given.
+    if player == nil and src then player = exports.whip_core:GetPlayer(src) end
     local phone = Sim.phoneOf(src)
     if not phone then
         index(src, nil)
@@ -191,6 +197,10 @@ function Sim.resolve(src, player)
     if row.locked then
         return { phone = phone, state = 'locked', number = number, owner = row.charId }
     end
+    -- THE PIN (server/pin.lua, Dec 1): a number with a PIN is locked for anyone but its owner until they type it
+    if PhonePin and PhonePin.locks(src, player and player.charId, number, row.charId) then
+        return { phone = phone, state = 'pin', number = number, owner = row.charId }
+    end
     return { phone = phone, state = 'ok', number = number, owner = row.charId }
 end
 
@@ -203,6 +213,7 @@ function Sim.numberOf(src, player)
     if not s then return nil, why end
     if s.state == 'nosim' then return nil, 'No SIM card' end
     if s.state == 'locked' then return nil, 'SIM locked' end
+    if s.state == 'pin' then return nil, 'Locked: type the PIN' end
     if s.state ~= 'ok' then return nil, 'This SIM does not work' end
     return s.number
 end
@@ -219,7 +230,7 @@ function Sim.holderOf(number, anyState)
     local p = exports.whip_core:GetPlayer(src)
     if not p then index(src, nil) return nil end
     local s = Sim.resolve(src, p)
-    if s ~= nil and s.number == number and (anyState or s.state == 'ok') then return src end
+    if s ~= nil and s.number == number and (anyState or s.state == 'ok' or s.state == 'pin') then return src end
     return nil
 end
 

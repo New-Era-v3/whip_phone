@@ -1,5 +1,5 @@
 -- Who is on, and who is near: for the apps that pick a person (Bank: share an account; Business: hire), and for
--- telling a character's phone something (Bank: money arrived). A person is picked from the players
+-- telling a character's phone something (Bank: money arrived). Josh, 8 Oct 2026: a person is picked from the players
 -- nearby, by name, or by a typed character ID.
 
 People = {}
@@ -56,7 +56,7 @@ end
 
 --- How far `other` is from `src` when they count as near (the same routing bucket: someone in another world, an
 --- instance or an isolated Director run, is not standing there; and `src` may see their name — whip_core's name rule,
---- Config.ShowPlayerNames: the list names them, so anyone else is picked by character ID). Nil when
+--- Config.ShowPlayerNames, Josh 8 Oct 2026: the list names them, so anyone else is picked by character ID). Nil when
 --- they do not count, or are further than `range`.
 local function nearDist(src, other, range)
     if other == src or GetPlayerRoutingBucket(other) ~= GetPlayerRoutingBucket(src) then return nil end

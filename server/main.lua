@@ -4,7 +4,7 @@
 --- (html/core/bridge.js request(name, args)). Every callback the phone registers goes through this (the `cb` in
 --- contract.lua, calls.lua, bank.lua and business.lua).
 ---
---- DECLARED, OR IT NEVER ARRIVES (typed names and numbers arrived empty). whip_core
+--- DECLARED, OR IT NEVER ARRIVES (Josh, 11 Oct 2026: typed names and numbers "act like they're empty"). whip_core
 --- hands a callback's handler only the params its schema names (server/secure.lua, SecureCallback), and these named
 --- none: every request reached its handler as {}, so a contact had no number, a new account no name. 'any', because
 --- each handler checks every field it reads itself; whip_core still refuses a function sent in its place.
