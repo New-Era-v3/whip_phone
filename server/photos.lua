@@ -158,4 +158,16 @@ Whip.register(function()
     end)
 end)
 
+-- THE TRI-FOLD PROP'S STATE (client/prop.lua share): how far the phone is unfolded and the net id of its middle piece,
+-- read by everyone nearby. Set here because servers with sv_stateBagStrictMode refuse a client's own state bag writes.
+Whip.register(function()
+    exports.whip_core:SecureEvent('whip_phone:server:triState', {
+        rateLimit = 100, burst = 10,
+        params = { { 'key', 'enum', { 'triFold', 'triMid' } }, { 'v', 'number', 0, 65535, 0 } },
+    }, function(src, _, key, v)
+        if key == 'triFold' then v = v >= 0.5 and 1.0 or 0.0 else v = v >= 1 and math.floor(v) or nil end
+        Player(src).state:set(key, v, true)
+    end)
+end)
+
 AddEventHandler('playerDropped', function() uploads[source] = nil end)

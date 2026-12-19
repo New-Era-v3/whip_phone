@@ -189,11 +189,15 @@ RegisterNUICallback('pk', function(d, cb)
         shift = d.shift == true, ctrl = d.ctrl == true, alt = d.alt == true })
 end)
 
+-- the fold and the middle piece go to everyone through the server (server/photos.lua triState):
+-- with sv_stateBagStrictMode on, a client may not write its own state bag
+local function share(k, v) TriggerServerEvent('whip_phone:server:triState', k, v or 0) end
+
 -- ---------------------------------------------------------------- the page says
 RegisterNUICallback('fold', function(d, cb)
     cb({})
     foldTo = (type(d) == 'table' and tonumber(d.to) or 0) >= 0.5 and 1.0 or 0.0
-    LocalPlayer.state:set('triFold', foldTo, true)
+    share('triFold', foldTo)
     moveTo(clamp(tonumber(d.ms) or 600, 0, 2000))
 end)
 RegisterNUICallback('pose', function(d, cb)
@@ -206,7 +210,7 @@ function PhoneProp_state(v)
     if v == view then return end
     print('[whip_phone] phone shows: ' .. tostring(v))
     view = v
-    if v == 'hidden' or v == 'peek' then foldTo = 0.0; LocalPlayer.state:set('triFold', 0.0, true); moveTo(420) end
+    if v == 'hidden' or v == 'peek' then foldTo = 0.0; share('triFold', 0.0); moveTo(420) end
 end
 
 -- the hold anims (whip_core emote_list 'trifold' / 'trifoldtab') sway: the close-up wants a still hand, so they stand
@@ -303,7 +307,7 @@ CreateThread(function()
                 if GetEntityModel(obj) == mh and IsEntityAttachedToEntity(obj, ped) and NetworkGetEntityIsNetworked(obj) then mine = ObjToNet(obj) break end
             end
         end
-        if mine ~= named then named = mine; LocalPlayer.state:set('triMid', mine, true) end
+        if mine ~= named then named = mine; share('triMid', mine) end
     end
 end)
 
